@@ -1,0 +1,44 @@
+# application.yaml 예시 파일입니다.
+# 이 파일을 같은 폴더에 application.yaml 로 복사한 뒤 값을 채워 사용하세요.
+# application.yaml 은 비밀 값이 들어가므로 .gitignore 로 저장소에 올리지 않습니다.
+
+spring:
+  application:
+    name: quiz-live
+  jpa:
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+    hibernate:
+      ddl-auto: update
+  datasource:
+    url: "jdbc:mariadb://localhost:3306/quiz_live"
+    driver-class-name: org.mariadb.jdbc.Driver
+    username: quiz_live
+    password: "<DB 비밀번호>"
+
+server:
+  port: 50202
+
+# Swagger UI 주소: http://localhost:50202/api/swagger
+springdoc:
+  swagger-ui:
+    path: /api/swagger
+  api-docs:
+    path: /api/swagger-ui/v3/api-docs
+
+jwt:
+  # Base64 인코딩된 256bit 이상 키
+  secret: "<JWT 비밀 키>"
+  access-token:
+    # 액세스 토큰 유효 시간 (초)
+    expr-time: 3600
+  refresh-token:
+    # 리프레시 토큰 유효 시간 (초)
+    expr-time: 1209600
+
+cors:
+  # 허용할 프론트 주소 (여러 개면 콤마로 구분)
+  allowed-origins: http://localhost:5173
