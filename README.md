@@ -23,7 +23,7 @@ quiz-live/
 
 ### Backend
 
-필요: Java 25, MariaDB
+필요: Java 25, MariaDB, Redis, RabbitMQ (STOMP 플러그인)
 
 1. MariaDB에 데이터베이스와 계정을 만든다
    ```sql
@@ -31,13 +31,31 @@ quiz-live/
    CREATE USER 'quiz_live'@'localhost' IDENTIFIED BY '<비밀번호>';
    GRANT ALL ON quiz_live.* TO 'quiz_live'@'localhost';
    ```
-2. `backend/src/main/resources/application-example.yaml`을 같은 폴더에 `application.yaml`로 복사하고 DB 비밀번호와 JWT 키를 채운다
-3. 서버 실행
+2. RabbitMQ를 실행하고 STOMP 플러그인을 켠다 (WebSocket 메시지 브로커로 사용)
+   ```bash
+   docker run -d --name quiz-live-rabbitmq \
+     -p 61613:61613 -p 15672:15672 \
+     -e RABBITMQ_DEFAULT_USER=quiz_live \
+     -e RABBITMQ_DEFAULT_PASS=<비밀번호> \
+     rabbitmq:4-management
+   docker exec quiz-live-rabbitmq rabbitmq-plugins enable rabbitmq_stomp
+   ```
+   - 61613은 STOMP 포트, 15672는 관리 화면(http://localhost:15672) 포트
+   - 기본 계정 `guest`는 localhost에서만 접속되므로 계정을 따로 만든다
+   - 컨테이너를 지우고 새로 만들면 플러그인을 다시 켜야 한다
+3. Redis를 실행한다 (refresh token 저장에 사용)
+   ```bash
+   docker run -d --name quiz-live-redis \
+     -p 6379:6379 \
+     redis:7 redis-server --requirepass <비밀번호>
+   ```
+4. `backend/src/main/resources/application-example.yaml`을 같은 폴더에 `application.yaml`로 복사하고 DB 비밀번호, JWT 키, Redis 비밀번호(`spring.data.redis.password`), RabbitMQ 계정(`stomp.relay`)을 채운다
+5. 서버 실행
    ```bash
    cd backend
    ./gradlew bootRun
    ```
-4. 테스트 실행 (H2 사용, MariaDB 필요 없음)
+6. 테스트 실행 (H2 사용, MariaDB 필요 없음)
    ```bash
    ./gradlew test
    ```
