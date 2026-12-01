@@ -39,6 +39,10 @@ jwt:
     # 리프레시 토큰 유효 시간 (초)
     expr-time: 1209600
 
+google:
+  # 구글 클라우드 콘솔 > OAuth 클라이언트 ID (프론트 Google Identity Services와 같은 값, ID 토큰의 aud 검증에 사용)
+  client-id: "<구글 클라이언트 ID>"
+
 cors:
   # 허용할 프론트 주소 (여러 개면 콤마로 구분)
   allowed-origins: http://localhost:5173

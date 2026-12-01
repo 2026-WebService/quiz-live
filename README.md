@@ -42,8 +42,6 @@ quiz-live/
    ./gradlew test
    ```
 
-로그인 기능을 붙이기 전까지는 API를 호출할 때 `X-User-Id` 헤더에 사용자 ID를 넣어야 합니다.
-
 ### Frontend
 
 필요: Node.js 20.19 이상

@@ -40,7 +40,7 @@ class CourseServiceIntegrationTest {
         User professor = fixtures.user(Role.PROFESSOR);
 
         CourseResponse response = courseService.createCourse(
-                professor.getId(), new CourseCreateRequest("웹서비스개발", "13주차"));
+                String.valueOf(professor.getId()), new CourseCreateRequest("웹서비스개발", "13주차"));
 
         assertThat(response.courseId()).isNotNull();
         assertThat(response.professorId()).isEqualTo(professor.getId());
@@ -51,7 +51,7 @@ class CourseServiceIntegrationTest {
     void 교수가_아니면_수업을_만들_수_없다() {
         User student = fixtures.user(Role.STUDENT);
 
-        assertThatThrownBy(() -> courseService.createCourse(student.getId(), new CourseCreateRequest("수업", null)))
+        assertThatThrownBy(() -> courseService.createCourse(String.valueOf(student.getId()), new CourseCreateRequest("수업", null)))
                 .isInstanceOf(CustomException.class)
                 .extracting("exceptionCode")
                 .isEqualTo(ExceptionCode.FORBIDDEN);
@@ -63,10 +63,10 @@ class CourseServiceIntegrationTest {
         User student = fixtures.user(Role.STUDENT);
         fixtures.course(professor, "ABC234");
 
-        CourseResponse joined = courseService.joinCourse(student.getId(), new CourseJoinRequest("abc234"));
+        CourseResponse joined = courseService.joinCourse(String.valueOf(student.getId()), new CourseJoinRequest("abc234"));
 
         assertThat(courseMemberRepository.existsByCourseIdAndStudentId(joined.courseId(), student.getId())).isTrue();
-        assertThatThrownBy(() -> courseService.joinCourse(student.getId(), new CourseJoinRequest("ABC234")))
+        assertThatThrownBy(() -> courseService.joinCourse(String.valueOf(student.getId()), new CourseJoinRequest("ABC234")))
                 .isInstanceOf(CustomException.class)
                 .extracting("exceptionCode")
                 .isEqualTo(ExceptionCode.ALREADY_JOINED_COURSE);
@@ -76,7 +76,7 @@ class CourseServiceIntegrationTest {
     void 없는_참여_코드는_404() {
         User student = fixtures.user(Role.STUDENT);
 
-        assertThatThrownBy(() -> courseService.joinCourse(student.getId(), new CourseJoinRequest("ZZZZZZ")))
+        assertThatThrownBy(() -> courseService.joinCourse(String.valueOf(student.getId()), new CourseJoinRequest("ZZZZZZ")))
                 .isInstanceOf(CustomException.class)
                 .extracting("exceptionCode")
                 .isEqualTo(ExceptionCode.NOT_FOUND);

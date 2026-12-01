@@ -9,6 +9,7 @@ import com.seohamin.quiz_live.domain.user.repository.UserRepository;
 import com.seohamin.quiz_live.domain.video.entity.Video;
 import com.seohamin.quiz_live.domain.video.entity.VideoStatus;
 import com.seohamin.quiz_live.domain.video.repository.VideoRepository;
+import com.seohamin.quiz_live.global.auth.jwt.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
 
@@ -21,6 +22,7 @@ public class TestFixtures {
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final VideoRepository videoRepository;
+    private final JwtProvider jwtProvider;
 
     public User user(final Role role) {
         final String sub = UUID.randomUUID().toString();
@@ -35,5 +37,10 @@ public class TestFixtures {
 
     public Video readyVideo(final Course course) {
         return videoRepository.save(new Video(course, "3주차 자료구조", null, VideoStatus.READY, "/hls/master.m3u8"));
+    }
+
+    //유저의 Authorization 헤더 값
+    public String bearer(final User user) {
+        return "Bearer " + jwtProvider.createAccessToken(user.getId(), user.getRole().getKey());
     }
 }

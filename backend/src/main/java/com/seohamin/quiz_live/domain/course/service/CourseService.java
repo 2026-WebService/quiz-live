@@ -37,7 +37,9 @@ public class CourseService {
     private final UserService userService;
 
     @Transactional
-    public CourseResponse createCourse(final Long userId, final CourseCreateRequest request) {
+    public CourseResponse createCourse(final String userIdStr, final CourseCreateRequest request) {
+        final Long userId = Long.parseLong(userIdStr);
+
         final User professor = userService.getUserEntity(userId);
         if (professor.getRole() != Role.PROFESSOR) {
             throw new CustomException(ExceptionCode.FORBIDDEN);
@@ -53,7 +55,9 @@ public class CourseService {
     }
 
     @Transactional
-    public CourseResponse joinCourse(final Long userId, final CourseJoinRequest request) {
+    public CourseResponse joinCourse(final String userIdStr, final CourseJoinRequest request) {
+        final Long userId = Long.parseLong(userIdStr);
+
         final User student = userService.getUserEntity(userId);
         if (student.getRole() != Role.STUDENT) {
             throw new CustomException(ExceptionCode.FORBIDDEN);
