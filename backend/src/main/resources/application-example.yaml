@@ -18,6 +18,11 @@ spring:
     driver-class-name: org.mariadb.jdbc.Driver
     username: quiz_live
     password: "<DB 비밀번호>"
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: "<Redis 비밀번호>"
 
 server:
   port: 50202
