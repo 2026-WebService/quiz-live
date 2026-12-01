@@ -50,6 +50,9 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests((authorizeHttpRequests) -> authorizeHttpRequests
+                        // 로그아웃은 로그인한 유저만 사용 가능 (아래 /api/v1/auth/** 보다 먼저 검사)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
+
                         // 인증 필요 없는 API
                         .requestMatchers(
                                 "/api/swagger",

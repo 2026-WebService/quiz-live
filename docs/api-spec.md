@@ -63,7 +63,7 @@
 | A1 | POST | `/auth/oauth2/google` | 공개 | 구글 로그인, JWT 발급 | ✅ |
 | A2 | POST | `/users/me/role` | 로그인 | 첫 로그인 역할 선택 | ✅ |
 | A3 | POST | `/auth/token/refresh` | 공개 | 토큰 재발급 | ✅ |
-| A4 | POST | `/auth/logout` | 로그인 | 로그아웃 | ⏳ |
+| A4 | POST | `/auth/logout` | 로그인 | 로그아웃 | ✅ |
 | A5 | GET | `/users/me` | 로그인 | 내 정보 | ✅ |
 | C1 | POST | `/courses` | 교수 | 수업 생성, 참여 코드 발급 | ✅ |
 | C2 | GET | `/courses` | 로그인 | 내 수업 목록 | ⏳ |

@@ -48,6 +48,10 @@ public class JwtProvider {
         return accessTokenExpirationSeconds;
     }
 
+    public long getRefreshTokenExpirationSeconds() {
+        return refreshTokenExpirationSeconds;
+    }
+
     /**
      * 액세스 토큰을 생성하는 메서드
      * @param userId 유저의 고유 아이디 번호
@@ -74,9 +78,10 @@ public class JwtProvider {
      * 리프레시 토큰을 생성하는 메서드
      * 권한 정보를 넣지 않아서 액세스 토큰으로 쓸 수 없음
      * @param userId 유저의 고유 아이디 번호
+     * @param tokenId 리프레시 토큰 고유 ID (jti, Redis에 저장해서 폐기할 때 사용)
      * @return JWT
      */
-    public String createRefreshToken(final Long userId) {
+    public String createRefreshToken(final Long userId, final String tokenId) {
         final Instant now = Instant.now(); //발행 일시
         final Instant exp = now.plusSeconds(refreshTokenExpirationSeconds); //만료 일시
 
@@ -84,6 +89,7 @@ public class JwtProvider {
                 .header()
                 .type("JWT")
                 .and()
+                .id(tokenId)
                 .subject(userId.toString())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(exp))

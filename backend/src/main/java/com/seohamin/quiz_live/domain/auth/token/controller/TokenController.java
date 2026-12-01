@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,5 +28,15 @@ public class TokenController {
             @Valid @RequestBody final RefreshTokenRequestDto refreshTokenRequestDto
     ) {
         return ResponseEntity.ok(tokenService.refreshToken(refreshTokenRequestDto));
+    }
+
+    @Operation(summary = "로그아웃", description = "리프레시 토큰을 폐기한다. 프론트는 보관한 토큰을 지운다.")
+    @PostMapping("/auth/logout")
+    public ResponseEntity<Void> logout(
+            @AuthenticationPrincipal final String userIdStr,
+            @Valid @RequestBody final RefreshTokenRequestDto refreshTokenRequestDto
+    ) {
+        tokenService.logout(userIdStr, refreshTokenRequestDto);
+        return ResponseEntity.noContent().build();
     }
 }
