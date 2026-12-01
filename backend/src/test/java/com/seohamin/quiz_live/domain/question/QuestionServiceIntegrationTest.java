@@ -60,15 +60,15 @@ class QuestionServiceIntegrationTest {
 
     @Test
     void 객관식_문제를_등록하고_목록과_단건으로_조회한다() {
-        QuestionResponse created = questionService.createQuestion(professor.getId(), video.getId(), mcqRequest());
+        QuestionResponse created = questionService.createQuestion(String.valueOf(professor.getId()), video.getId(), mcqRequest());
 
         assertThat(created.questionId()).isNotNull();
         assertThat(created.choices()).containsExactly("FIFO", "LIFO", "랜덤");
         assertThat(created.answerIndex()).isEqualTo(1);
-        assertThat(questionService.getQuestions(professor.getId(), video.getId()))
+        assertThat(questionService.getQuestions(String.valueOf(professor.getId()), video.getId()))
                 .extracting(QuestionResponse::questionId)
                 .containsExactly(created.questionId());
-        assertThat(questionService.getQuestion(professor.getId(), created.questionId()).title())
+        assertThat(questionService.getQuestion(String.valueOf(professor.getId()), created.questionId()).title())
                 .isEqualTo("스택의 특징");
     }
 
@@ -82,7 +82,7 @@ class QuestionServiceIntegrationTest {
                 QuestionType.CODE, "제목", "내용", 60, null, null, Set.of(Language.PYTHON), List.of(), null);
 
         for (QuestionCreateRequest request : List.of(oneChoice, answerOutOfRange, codeWithoutTestCase)) {
-            assertThatThrownBy(() -> questionService.createQuestion(professor.getId(), video.getId(), request))
+            assertThatThrownBy(() -> questionService.createQuestion(String.valueOf(professor.getId()), video.getId(), request))
                     .isInstanceOf(CustomException.class)
                     .extracting("exceptionCode")
                     .isEqualTo(ExceptionCode.INVALID_QUESTION_OPTION);
@@ -92,13 +92,13 @@ class QuestionServiceIntegrationTest {
     @Test
     void 수업의_교수가_아니면_403() {
         User otherProfessor = fixtures.user(Role.PROFESSOR);
-        QuestionResponse created = questionService.createQuestion(professor.getId(), video.getId(), mcqRequest());
+        QuestionResponse created = questionService.createQuestion(String.valueOf(professor.getId()), video.getId(), mcqRequest());
 
-        assertThatThrownBy(() -> questionService.createQuestion(otherProfessor.getId(), video.getId(), mcqRequest()))
+        assertThatThrownBy(() -> questionService.createQuestion(String.valueOf(otherProfessor.getId()), video.getId(), mcqRequest()))
                 .isInstanceOf(CustomException.class)
                 .extracting("exceptionCode")
                 .isEqualTo(ExceptionCode.FORBIDDEN);
-        assertThatThrownBy(() -> questionService.deleteQuestion(otherProfessor.getId(), created.questionId()))
+        assertThatThrownBy(() -> questionService.deleteQuestion(String.valueOf(otherProfessor.getId()), created.questionId()))
                 .isInstanceOf(CustomException.class)
                 .extracting("exceptionCode")
                 .isEqualTo(ExceptionCode.FORBIDDEN);
@@ -106,13 +106,13 @@ class QuestionServiceIntegrationTest {
 
     @Test
     void 코드_문제를_수정하면_언어와_테스트케이스가_교체된다() {
-        QuestionResponse created = questionService.createQuestion(professor.getId(), video.getId(),
+        QuestionResponse created = questionService.createQuestion(String.valueOf(professor.getId()), video.getId(),
                 new QuestionCreateRequest(QuestionType.CODE, "두 수의 합", "합을 출력", 300, null, null,
                         Set.of(Language.PYTHON),
                         List.of(new QuestionTestCaseRequest("1 2\n", "3\n", true)),
                         null));
 
-        questionService.updateQuestion(professor.getId(), created.questionId(),
+        questionService.updateQuestion(String.valueOf(professor.getId()), created.questionId(),
                 new QuestionUpdateRequest("세 수의 합", "합을 출력", 600, null, null,
                         Set.of(Language.C, Language.JAVA),
                         List.of(
@@ -123,7 +123,7 @@ class QuestionServiceIntegrationTest {
         entityManager.flush();
         entityManager.clear();
 
-        QuestionResponse updated = questionService.getQuestion(professor.getId(), created.questionId());
+        QuestionResponse updated = questionService.getQuestion(String.valueOf(professor.getId()), created.questionId());
         assertThat(updated.title()).isEqualTo("세 수의 합");
         assertThat(updated.timeLimitSec()).isEqualTo(600);
         assertThat(updated.languages()).containsExactlyInAnyOrder(Language.C, Language.JAVA);
@@ -132,13 +132,13 @@ class QuestionServiceIntegrationTest {
 
     @Test
     void 삭제한_문제는_다시_조회하면_404() {
-        QuestionResponse created = questionService.createQuestion(professor.getId(), video.getId(), mcqRequest());
+        QuestionResponse created = questionService.createQuestion(String.valueOf(professor.getId()), video.getId(), mcqRequest());
 
-        questionService.deleteQuestion(professor.getId(), created.questionId());
+        questionService.deleteQuestion(String.valueOf(professor.getId()), created.questionId());
         entityManager.flush();
 
         assertThat(questionRepository.findById(created.questionId())).isEmpty();
-        assertThatThrownBy(() -> questionService.getQuestion(professor.getId(), created.questionId()))
+        assertThatThrownBy(() -> questionService.getQuestion(String.valueOf(professor.getId()), created.questionId()))
                 .isInstanceOf(CustomException.class)
                 .extracting("exceptionCode")
                 .isEqualTo(ExceptionCode.NOT_FOUND);

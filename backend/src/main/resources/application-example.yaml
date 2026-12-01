@@ -18,6 +18,11 @@ spring:
     driver-class-name: org.mariadb.jdbc.Driver
     username: quiz_live
     password: "<DB 비밀번호>"
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: "<Redis 비밀번호>"
 
 server:
   port: 50202
@@ -38,6 +43,18 @@ jwt:
   refresh-token:
     # 리프레시 토큰 유효 시간 (초)
     expr-time: 1209600
+
+google:
+  # 구글 클라우드 콘솔 > OAuth 클라이언트 ID (프론트 Google Identity Services와 같은 값, ID 토큰의 aud 검증에 사용)
+  client-id: "<구글 클라이언트 ID>"
+
+# 웹소켓 STOMP 메세지 브로커 (RabbitMQ STOMP 플러그인)
+stomp:
+  relay:
+    host: localhost
+    port: 61613
+    username: <RabbitMQ 계정>
+    password: "<RabbitMQ 비밀번호>"
 
 cors:
   # 허용할 프론트 주소 (여러 개면 콤마로 구분)

@@ -8,7 +8,6 @@
 - 요청·응답 본문은 JSON(`application/json`), 파일 업로드만 `multipart/form-data`
 - 필드명은 camelCase, 시간은 UTC ISO-8601 문자열, ID는 Long
 - 인증: 로그인 응답으로 받은 access token을 `Authorization: Bearer <token>` 헤더로 보낸다. WebSocket은 STOMP CONNECT 프레임 헤더에 넣는다
-- **13주차 임시 인증**: 로그인 구현 전까지 `X-User-Id` 헤더로 사용자를 구분한다. 헤더가 없으면 `401 UNAUTHORIZED`
 
 ### 에러 응답 형식
 
@@ -24,6 +23,7 @@
 | HTTP | code | 상황 |
 | --- | --- | --- |
 | 400 | `INVALID_REQUEST` | 필수 값 누락, 형식 오류, 없는 Enum 값 |
+| 400 | `INVALID_TOKEN` | 구글 ID 토큰 또는 refresh token이 잘못됨 · 만료됨 |
 | 400 | `INVALID_QUESTION_OPTION` | 문제 유형별 필수 값 오류 (보기 개수, 정답 번호, 언어, 테스트케이스, 배점) |
 | 400 | `UNSUPPORTED_LANGUAGE` | 문제에서 허용하지 않은 언어로 제출 |
 | 400 | `UNSUPPORTED_VIDEO_FORMAT` | 영상으로 읽을 수 없는 파일 |
@@ -32,17 +32,19 @@
 | 403 | `ROLE_REQUIRED` | 역할을 아직 선택하지 않음 |
 | 404 | `NOT_FOUND` | 리소스 없음 |
 | 409 | `ALREADY_JOINED_COURSE` | 이미 참여한 수업 |
+| 409 | `ROLE_ALREADY_SET` | 이미 역할을 선택함 |
 | 409 | `VIDEO_NOT_READY` | 변환이 끝나지 않은 영상으로 라이브 방 생성 |
 | 409 | `ACTIVE_SESSION_EXISTS` | 수업에 이미 진행 중인 라이브 방이 있음 |
 | 409 | `INVALID_SESSION_STATE` | 현재 방 상태에서 할 수 없는 동작 |
 | 409 | `QUIZ_CLOSED` | 마감된 퀴즈에 제출 |
 | 409 | `QUESTION_ALREADY_USED` | 출제된 문제 수정·삭제 |
+| 500 | `GOOGLE_REQUEST_ERROR` | 구글 토큰 검증 중 통신 오류 |
 
 ## Enum
 
 | 이름 | 값 |
 | --- | --- |
-| `Role` | `PROFESSOR`, `STUDENT` |
+| `Role` | `NOT_REGISTERED`, `PROFESSOR`, `STUDENT` |
 | `VideoStatus` | `PENDING`, `TRANSCODING`, `READY`, `FAILED` |
 | `SessionStatus` | `WAITING`, `PLAYING`, `QUIZ_OPEN`, `QUIZ_CLOSED`, `ENDED` |
 | `QuestionType` | `MCQ`, `CODE`, `DRAWING` |
@@ -58,11 +60,11 @@
 
 | ID | Method | Path | 권한 | 설명 | 구현 |
 | --- | --- | --- | --- | --- | --- |
-| A1 | POST | `/auth/oauth2/google` | 공개 | 구글 로그인, JWT 발급 | ⏳ |
-| A2 | POST | `/users/me/role` | 로그인 | 첫 로그인 역할 선택 | ⏳ |
-| A3 | POST | `/auth/token/refresh` | 공개 | 토큰 재발급 | ⏳ |
-| A4 | POST | `/auth/logout` | 로그인 | 로그아웃 | ⏳ |
-| A5 | GET | `/users/me` | 로그인 | 내 정보 | ✅ (임시) |
+| A1 | POST | `/auth/oauth2/google` | 공개 | 구글 로그인, JWT 발급 | ✅ |
+| A2 | POST | `/users/me/role` | 로그인 | 첫 로그인 역할 선택 | ✅ |
+| A3 | POST | `/auth/token/refresh` | 공개 | 토큰 재발급 | ✅ |
+| A4 | POST | `/auth/logout` | 로그인 | 로그아웃 | ✅ |
+| A5 | GET | `/users/me` | 로그인 | 내 정보 | ✅ |
 | C1 | POST | `/courses` | 교수 | 수업 생성, 참여 코드 발급 | ✅ |
 | C2 | GET | `/courses` | 로그인 | 내 수업 목록 | ⏳ |
 | C3 | GET | `/courses/{courseId}` | 멤버 | 수업 상세 | ⏳ |

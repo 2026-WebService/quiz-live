@@ -1,0 +1,16 @@
+package com.seohamin.quiz_live.global.stomp.constants;
+
+public class StompConstants {
+
+    private StompConstants() {}
+
+    public static final String AUTH_HEADER = "Authorization";
+    public static final String PREFIX_BEARER = "Bearer ";
+
+    public static final String ATTR_USER_ID = "userId";
+    public static final String ATTR_AUTHORITIES = "authorities";
+    public static final String ATTR_EXP = "exp";
+
+    // 개인 에러 전송 주소 (클라이언트는 /user/queue/errors 구독)
+    public static final String DEST_ERROR_QUEUE = "/queue/errors";
+}

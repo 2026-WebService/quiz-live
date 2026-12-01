@@ -10,7 +10,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -59,7 +58,7 @@ public class CustomizedResponseEntityExceptionHandler extends ResponseEntityExce
         return toResponse(ExceptionCode.INVALID_REQUEST);
     }
 
-    // 경로 변수·헤더 타입 불일치 (예: /questions/abc)
+    // 경로 변수 타입 불일치 (예: /questions/abc)
     @Override
     protected ResponseEntity<Object> handleTypeMismatch(
             final TypeMismatchException ex,
@@ -70,7 +69,7 @@ public class CustomizedResponseEntityExceptionHandler extends ResponseEntityExce
         return toResponse(ExceptionCode.INVALID_REQUEST);
     }
 
-    // 임시 인증 헤더(X-User-Id)가 없으면 401, 그 밖의 바인딩 오류는 400
+    // 필수 헤더 누락 등 요청 바인딩 오류는 400
     @Override
     protected ResponseEntity<Object> handleServletRequestBindingException(
             final ServletRequestBindingException ex,
@@ -78,9 +77,6 @@ public class CustomizedResponseEntityExceptionHandler extends ResponseEntityExce
             final HttpStatusCode status,
             final WebRequest request
     ) {
-        if (ex instanceof MissingRequestHeaderException) {
-            return toResponse(ExceptionCode.UNAUTHORIZED);
-        }
         return toResponse(ExceptionCode.INVALID_REQUEST);
     }
 

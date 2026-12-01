@@ -39,10 +39,12 @@ public class QuestionService {
 
     @Transactional
     public QuestionResponse createQuestion(
-            final Long userId,
+            final String userIdStr,
             final Long videoId,
             final QuestionCreateRequest request
     ) {
+        final Long userId = Long.parseLong(userIdStr);
+
         final Video video = videoQueryService.getVideo(videoId);
         courseMembershipService.requireProfessor(video.getCourse().getId(), userId);
 
@@ -67,7 +69,9 @@ public class QuestionService {
         return QuestionResponse.from(questionRepository.save(question));
     }
 
-    public List<QuestionResponse> getQuestions(final Long userId, final Long videoId) {
+    public List<QuestionResponse> getQuestions(final String userIdStr, final Long videoId) {
+        final Long userId = Long.parseLong(userIdStr);
+
         final Video video = videoQueryService.getVideo(videoId);
         courseMembershipService.requireProfessor(video.getCourse().getId(), userId);
 
@@ -76,16 +80,20 @@ public class QuestionService {
                 .toList();
     }
 
-    public QuestionResponse getQuestion(final Long userId, final Long questionId) {
+    public QuestionResponse getQuestion(final String userIdStr, final Long questionId) {
+        final Long userId = Long.parseLong(userIdStr);
+
         return QuestionResponse.from(getOwnedQuestion(userId, questionId));
     }
 
     @Transactional
     public QuestionResponse updateQuestion(
-            final Long userId,
+            final String userIdStr,
             final Long questionId,
             final QuestionUpdateRequest request
     ) {
+        final Long userId = Long.parseLong(userIdStr);
+
         final Question question = getOwnedQuestion(userId, questionId);
 
         switch (question.getType()) {
@@ -108,7 +116,9 @@ public class QuestionService {
     }
 
     @Transactional
-    public void deleteQuestion(final Long userId, final Long questionId) {
+    public void deleteQuestion(final String userIdStr, final Long questionId) {
+        final Long userId = Long.parseLong(userIdStr);
+
         questionRepository.delete(getOwnedQuestion(userId, questionId));
     }
 
