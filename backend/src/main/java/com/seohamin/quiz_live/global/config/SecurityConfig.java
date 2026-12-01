@@ -57,7 +57,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/swagger",
                                 "/api/swagger-ui/**",
-                                "/api/v1/auth/**"
+                                "/api/v1/auth/**",
+                                "/ws/**" //웹소켓 대응 (STOMP CONNECT에서 인증)
                         ).permitAll()
 
                         // 역할 선택 전에도 쓸 수 있는 API
