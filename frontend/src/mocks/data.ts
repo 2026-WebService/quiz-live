@@ -1,4 +1,4 @@
-import type { CourseResponse, QuestionResponse, User, VideoSummary } from '../types'
+import type { CourseResponse, LiveSessionSummary, QuestionResponse, User, VideoSummary } from '../types'
 
 // Backend 연동 전까지 화면 확인용 Mock Data
 export const mockUsers: Record<Role, User> = {
@@ -24,6 +24,16 @@ export const mockCourses: CourseResponse[] = [
 
 // 학생(이학생)이 참여 중인 수업
 export const mockStudentCourseIds = [1, 3]
+
+export const mockLiveSessions: LiveSessionSummary[] = [
+  {
+    liveSessionId: 11,
+    courseId: 1,
+    startsAt: '2026-12-03T04:00:00Z',
+    endsAt: '2026-12-03T05:15:00Z',
+    status: 'LIVE',
+  },
+]
 
 export const mockVideos: VideoSummary[] = [
   { videoId: 1, courseId: 1, title: '3주차 자료구조 복습', status: 'READY', durationSec: 2710 },

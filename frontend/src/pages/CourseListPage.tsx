@@ -1,103 +1,130 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createCourse, getMyCourses, joinCourse } from '../api/mockApi'
-import type { ApiError, CourseResponse, User } from '../types'
+import { createCourse, getActiveLiveSession, getMyCourses, joinCourse } from '../api/mockApi'
+import CourseJoinPanel from '../components/CourseJoinPanel'
+import StudentCourseList from '../components/StudentCourseList'
+import StudentLivePanel from '../components/StudentLivePanel'
+import type { ApiError, CourseResponse, LiveSessionSummary, User } from '../types'
 
-interface Props {
-  user: User
-  onOpenCourse: (course: CourseResponse) => void
-}
+interface Props { user: User; onOpenCourse: (course: CourseResponse) => void }
+
+const today = () => new Intl.DateTimeFormat('ko-KR', {
+  month: 'long', day: 'numeric', weekday: 'long',
+}).format(new Date())
 
 export default function CourseListPage({ user, onOpenCourse }: Props) {
   const [courses, setCourses] = useState<CourseResponse[]>([])
+  const [liveSession, setLiveSession] = useState<LiveSessionSummary | null>(null)
   const [loading, setLoading] = useState(true)
+  const [pending, setPending] = useState(false)
   const [joinCode, setJoinCode] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const isProfessor = user.role === 'PROFESSOR'
 
   useEffect(() => {
     let alive = true
-    getMyCourses(user).then((list) => {
-      if (alive) { setCourses(list); setLoading(false) }
+    const request = isProfessor
+      ? Promise.all([getMyCourses(user), Promise.resolve(null)])
+      : Promise.all([getMyCourses(user), getActiveLiveSession(user)])
+    request.then(([list, session]) => {
+      if (alive) { setCourses(list); setLiveSession(session); setLoading(false) }
     })
     return () => { alive = false }
-  }, [user])
+  }, [isProfessor, user])
 
-  const isProfessor = user.role === 'PROFESSOR'
-
-  async function handleJoin(e: FormEvent) {
-    e.preventDefault()
+  async function handleJoin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    setPending(true)
+    setMessage(null)
     try {
       const course = await joinCourse(user, joinCode)
-      setCourses((prev) => [...prev, course])
+      setCourses((previous) => previous.some(({ courseId }) => courseId === course.courseId) ? previous : [...previous, course])
       setJoinCode('')
       setMessage({ kind: 'ok', text: `'${course.title}' 수업에 참여했습니다.` })
-    } catch (err) {
-      const apiError = err as ApiError
+    } catch (error) {
+      const apiError = error as ApiError
       setMessage({ kind: 'error', text: `${apiError.httpStatus} · ${apiError.message}` })
+    } finally {
+      setPending(false)
     }
   }
 
-  async function handleCreate(e: FormEvent) {
-    e.preventDefault()
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     try {
       const course = await createCourse(user, title, description)
-      setCourses((prev) => [...prev, course])
-      setTitle('')
-      setDescription('')
+      setCourses((previous) => [...previous, course])
+      setTitle(''); setDescription('')
       setMessage({ kind: 'ok', text: `수업을 만들었습니다. 참여 코드: ${course.joinCode}` })
-    } catch (err) {
-      setMessage({ kind: 'error', text: (err as ApiError).message })
+    } catch (error) {
+      setMessage({ kind: 'error', text: (error as ApiError).message })
     }
   }
 
-  return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>내 수업</h1>
-          <p className="muted">{isProfessor ? '내가 개설한 수업입니다. 수업을 선택해 영상별 문제를 관리하세요.' : '참여 중인 수업입니다. 교수님께 받은 6자리 참여 코드로 수업에 들어갈 수 있습니다.'}</p>
-        </div>
+  if (loading) {
+    return (
+      <div className="page loading-shell" aria-busy="true" aria-label="수업 정보를 불러오는 중">
+        <div className="loading-heading" />
+        <div className="loading-panel"><span /><span /><span /></div>
       </div>
+    )
+  }
 
-      {isProfessor ? (
+  if (isProfessor) {
+    return (
+      <div className="page professor-page">
+        <div className="page-head"><div><h1>내 수업</h1><p className="muted">내가 개설한 수업입니다. 수업을 선택해 영상별 문제를 관리하세요.</p></div></div>
         <form className="panel inline-form" onSubmit={handleCreate}>
           <strong>새 수업 만들기</strong>
-          <input placeholder="수업 이름" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <input placeholder="설명 (선택)" value={description} onChange={(e) => setDescription(e.target.value)} />
+          <input aria-label="수업 이름" placeholder="수업 이름" value={title} onChange={(event) => setTitle(event.target.value)} />
+          <input aria-label="수업 설명" placeholder="설명 (선택)" value={description} onChange={(event) => setDescription(event.target.value)} />
           <button type="submit" className="primary">만들기</button>
         </form>
-      ) : (
-        <form className="panel inline-form" onSubmit={handleJoin}>
-          <strong>수업 참여</strong>
-          <input className="code-input" placeholder="참여 코드 6자리" maxLength={6} value={joinCode}
-            onChange={(e) => setJoinCode(e.target.value.toUpperCase())} />
-          <button type="submit" className="primary">참여하기</button>
-        </form>
-      )}
-      {message && <p className={`notice ${message.kind}`}>{message.text}</p>}
-
-      {loading ? <p className="muted">불러오는 중…</p> : (
+        {message && <p id="page-status" role="status" aria-live="polite" className={`notice ${message.kind}`}>{message.text}</p>}
         <div className="card-grid">
           {courses.map((course) => (
             <article key={course.courseId} className="card">
-              <h2>{course.title}</h2>
-              <p className="muted">{course.description ?? '설명 없음'}</p>
-              <dl>
-                <div><dt>교수</dt><dd>{course.professorName}</dd></div>
-                {isProfessor && <div><dt>참여 코드</dt><dd className="join-code">{course.joinCode}</dd></div>}
-              </dl>
-              <div className="card-actions">
-                {isProfessor
-                  ? <button className="primary" onClick={() => onOpenCourse(course)}>문제 관리</button>
-                  : <button disabled title="14주차 라이브 방 기능과 함께 연결 예정">라이브 방 입장</button>}
-              </div>
+              <h2>{course.title}</h2><p className="muted">{course.description ?? '설명 없음'}</p>
+              <dl><div><dt>교수</dt><dd>{course.professorName}</dd></div><div><dt>참여 코드</dt><dd className="join-code">{course.joinCode}</dd></div></dl>
+              <div className="card-actions"><button className="primary" onClick={() => onOpenCourse(course)}>문제 관리</button></div>
             </article>
           ))}
           {courses.length === 0 && <p className="muted">아직 수업이 없습니다.</p>}
         </div>
-      )}
+      </div>
+    )
+  }
+
+  const activeCourse = courses.find((course) => course.courseId === liveSession?.courseId) ?? null
+  return (
+    <div className="page student-home">
+      <header className="student-greeting">
+        <p>{today()}</p><h1>안녕하세요, {user.name}님</h1><span>오늘 수업 흐름을 확인하세요.</span>
+      </header>
+      <div className="student-home-grid">
+        <div className="student-home-main">
+          {courses.length === 0 ? (
+            <section className="first-course-state" aria-labelledby="first-course-heading">
+              <h2 id="first-course-heading">첫 수업에 참여해 보세요</h2>
+              <p>교수님께 받은 6자리 참여 코드를 입력하면 오늘의 수업 흐름이 이곳에 표시됩니다.</p>
+            </section>
+          ) : (
+            <>
+              <StudentLivePanel session={liveSession} course={activeCourse}
+                onEnter={() => setMessage({ kind: 'error', text: '백엔드 라이브 방이 아직 연결되지 않았습니다. 연결 완료 후 이 버튼에서 바로 입장할 수 있습니다.' })} />
+              <StudentCourseList courses={courses} activeCourseId={liveSession?.courseId} />
+            </>
+          )}
+        </div>
+        <div className="student-home-support">
+          <CourseJoinPanel value={joinCode} pending={pending} messageId={message ? 'page-status' : undefined}
+            onChange={setJoinCode} onSubmit={handleJoin} />
+          {message && <p id="page-status" role="status" aria-live="polite" className={`notice ${message.kind}`}>{message.text}</p>}
+        </div>
+      </div>
     </div>
   )
 }
