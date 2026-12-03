@@ -3,6 +3,7 @@ export type Role = 'STUDENT' | 'PROFESSOR'
 export type QuestionType = 'MCQ' | 'CODE' | 'DRAWING'
 export type Language = 'PYTHON' | 'C' | 'JAVA'
 export type VideoStatus = 'PENDING' | 'TRANSCODING' | 'READY' | 'FAILED'
+export type LiveSessionStatus = 'LIVE' | 'UPCOMING'
 
 export interface User {
   userId: number
@@ -26,6 +27,14 @@ export interface VideoSummary {
   title: string
   status: VideoStatus
   durationSec: number
+}
+
+export interface LiveSessionSummary {
+  liveSessionId: number
+  courseId: number
+  startsAt: string
+  endsAt: string
+  status: LiveSessionStatus
 }
 
 export interface TestCase {

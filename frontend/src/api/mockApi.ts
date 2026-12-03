@@ -1,5 +1,5 @@
-import { mockCourses, mockQuestions, mockStudentCourseIds, mockVideos } from '../mocks/data'
-import type { ApiError, CourseResponse, QuestionCreateRequest, QuestionResponse, User, VideoSummary } from '../types'
+import { mockCourses, mockLiveSessions, mockQuestions, mockStudentCourseIds, mockVideos } from '../mocks/data'
+import type { ApiError, CourseResponse, LiveSessionSummary, QuestionCreateRequest, QuestionResponse, User, VideoSummary } from '../types'
 
 // 실제 API(/api/v1/...)와 같은 함수 시그니처로 두고, Backend 연동 시 fetch 구현으로 교체한다.
 const delay = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(structuredClone(value)), 150))
@@ -15,6 +15,19 @@ export async function getMyCourses(user: User): Promise<CourseResponse[]> {
   return delay(user.role === 'PROFESSOR'
     ? courses.filter((c) => c.professorId === user.userId)
     : courses.filter((c) => joined.includes(c.courseId)))
+}
+
+export function selectActiveLiveSession(
+  user: User,
+  joinedCourseIds: number[],
+  sessions: LiveSessionSummary[],
+): LiveSessionSummary | null {
+  if (user.role !== 'STUDENT') return null
+  return sessions.find((session) => session.status === 'LIVE' && joinedCourseIds.includes(session.courseId)) ?? null
+}
+
+export async function getActiveLiveSession(user: User): Promise<LiveSessionSummary | null> {
+  return delay(selectActiveLiveSession(user, mockStudentCourseIds, mockLiveSessions))
 }
 
 // POST /api/v1/courses/join

@@ -30,14 +30,15 @@ export default function App() {
     <>
       <header className="topbar">
         <span className="logo">Quiz<b>Live</b></span>
-        <div className="role-switch" role="group" aria-label="보기 역할">
+        <div className="role-switch" role="group" aria-label="화면 역할 미리보기">
           {(['PROFESSOR', 'STUDENT'] as const).map((r) => (
             <button key={r} className={role === r ? 'active' : ''} onClick={() => { setRole(r); goHome() }}>
               {r === 'PROFESSOR' ? '교수' : '학생'}
             </button>
           ))}
         </div>
-        <span className="user">{user.name} 님 <small className="muted">(Mock 로그인)</small></span>
+        <span className="preview-label">개발 미리보기</span>
+        <span className="user">{user.name} 님</span>
       </header>
       <main>
         {course && role === 'PROFESSOR'
