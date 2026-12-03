@@ -91,6 +91,15 @@ dist-ssr
 *.sln
 *.sw?
 
+# Local implementation planning documents
+/docs/superpowers/specs/2026-11-27-live-session-prerequisites-design.md
+/docs/superpowers/plans/2026-11-27-live-session-prerequisites.md
+/PRODUCT.md
+/docs/superpowers/specs/2026-12-03-student-home-ui-design.md
+/docs/superpowers/plans/2026-12-03-student-home-ui.md
+/.impeccable/
+/DESIGN.md
+
 
 # Created by https://www.toptal.com/developers/gitignore/api/intellij,visualstudiocode,java,macos
 # Edit at https://www.toptal.com/developers/gitignore?templates=intellij,visualstudiocode,java,macos

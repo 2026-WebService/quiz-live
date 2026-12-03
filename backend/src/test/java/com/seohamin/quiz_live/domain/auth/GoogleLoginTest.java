@@ -12,14 +12,23 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -45,11 +54,29 @@ class GoogleLoginTest {
     @MockitoBean
     private GoogleAuthClient googleAuthClient;
 
+    @MockitoBean
+    private RedisTemplate<String, String> redisTemplate;
+
+    private final Map<String, String> refreshTokens = new ConcurrentHashMap<>();
+
     @Value("${jwt.secret}")
     private String jwtSecret;
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
+        refreshTokens.clear();
+        final ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
+        given(redisTemplate.opsForValue()).willReturn(valueOperations);
+        doAnswer(invocation -> {
+            refreshTokens.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+        given(valueOperations.getAndDelete(anyString()))
+                .willAnswer(invocation -> refreshTokens.remove(invocation.getArgument(0)));
+        given(redisTemplate.delete(anyString()))
+                .willAnswer(invocation -> refreshTokens.remove(invocation.getArgument(0)) != null);
+
         //검증된 구글 ID 토큰 payload 흉내
         final GoogleIdToken.Payload payload = new GoogleIdToken.Payload()
                 .setSubject("google-sub-1")
@@ -168,6 +195,43 @@ class GoogleLoginTest {
     }
 
     @Test
+    void 사용한_리프레시_토큰은_다시_사용할_수_없다() throws Exception {
+        final String refreshToken = JsonPath.read(googleLogin(), "$.refreshToken");
+        final String requestBody = "{\"refreshToken\":\"" + refreshToken + "\"}";
+
+        mockMvc.perform(post("/api/v1/auth/token/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/auth/token/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+    }
+
+    @Test
+    void 로그아웃하면_리프레시_토큰을_다시_사용할_수_없다() throws Exception {
+        final String loginResponse = googleLogin();
+        final String accessToken = JsonPath.read(loginResponse, "$.accessToken");
+        final String refreshToken = JsonPath.read(loginResponse, "$.refreshToken");
+        final String requestBody = "{\"refreshToken\":\"" + refreshToken + "\"}";
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/v1/auth/token/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+    }
+
+    @Test
     void 액세스_토큰으로는_재발급할_수_없다() throws Exception {
         final String accessToken = JsonPath.read(googleLogin(), "$.accessToken");
 
@@ -191,6 +255,18 @@ class GoogleLoginTest {
     void 토큰이_없으면_401_UNAUTHORIZED() throws Exception {
         mockMvc.perform(get("/api/v1/users/me"))
                 .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.httpStatus").value("401 UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    void 로그인하지_않으면_로그아웃할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"unused-refresh-token\"}"))
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
@@ -207,7 +283,7 @@ class GoogleLoginTest {
     @Test
     void 만료된_리프레시_토큰이면_400_INVALID_TOKEN() throws Exception {
         final JwtProvider expiredJwtProvider = new JwtProvider(jwtSecret, -60, -60);
-        final String expiredRefreshToken = expiredJwtProvider.createRefreshToken(1L);
+        final String expiredRefreshToken = expiredJwtProvider.createRefreshToken(1L, "expired-token-id");
 
         mockMvc.perform(post("/api/v1/auth/token/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
