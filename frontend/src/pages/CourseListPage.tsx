@@ -6,13 +6,13 @@ import StudentCourseList from '../components/StudentCourseList'
 import StudentLivePanel from '../components/StudentLivePanel'
 import type { ApiError, CourseResponse, LiveSessionSummary, User } from '../types'
 
-interface Props { user: User; onOpenCourse: (course: CourseResponse) => void }
+interface Props { user: User; onOpenCourse: (course: CourseResponse) => void; onOpenQuestions?: (course: CourseResponse) => void }
 
 const today = () => new Intl.DateTimeFormat('ko-KR', {
   month: 'long', day: 'numeric', weekday: 'long',
 }).format(new Date())
 
-export default function CourseListPage({ user, onOpenCourse }: Props) {
+export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: Props) {
   const [courses, setCourses] = useState<CourseResponse[]>([])
   const [liveSession, setLiveSession] = useState<LiveSessionSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -76,7 +76,7 @@ export default function CourseListPage({ user, onOpenCourse }: Props) {
   if (isProfessor) {
     return (
       <div className="page professor-page">
-        <div className="page-head"><div><h1>내 수업</h1><p className="muted">내가 개설한 수업입니다. 수업을 선택해 영상별 문제를 관리하세요.</p></div></div>
+        <div className="page-head"><div><h1>내 수업</h1><p className="muted">내가 개설한 수업입니다. 수업 상세에서 참여 학생을 확인하세요.</p></div></div>
         <form className="panel inline-form" onSubmit={handleCreate}>
           <strong>새 수업 만들기</strong>
           <input aria-label="수업 이름" placeholder="수업 이름" value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -89,7 +89,7 @@ export default function CourseListPage({ user, onOpenCourse }: Props) {
             <article key={course.courseId} className="card">
               <h2>{course.title}</h2><p className="muted">{course.description ?? '설명 없음'}</p>
               <dl><div><dt>교수</dt><dd>{course.professorName}</dd></div><div><dt>참여 코드</dt><dd className="join-code">{course.joinCode}</dd></div></dl>
-              <div className="card-actions"><button className="primary" onClick={() => onOpenCourse(course)}>문제 관리</button></div>
+              <div className="card-actions"><button type="button" onClick={() => onOpenCourse(course)}>수업 상세</button><button type="button" className="primary" onClick={() => (onOpenQuestions ?? onOpenCourse)(course)}>문제 관리</button></div>
             </article>
           ))}
           {courses.length === 0 && <p className="muted">아직 수업이 없습니다.</p>}
@@ -114,8 +114,9 @@ export default function CourseListPage({ user, onOpenCourse }: Props) {
           ) : (
             <>
               <StudentLivePanel session={liveSession} course={activeCourse}
-                onEnter={() => setMessage({ kind: 'error', text: '백엔드 라이브 방이 아직 연결되지 않았습니다. 연결 완료 후 이 버튼에서 바로 입장할 수 있습니다.' })} />
-              <StudentCourseList courses={courses} activeCourseId={liveSession?.courseId} />
+                onEnter={() => setMessage({ kind: 'error', text: '백엔드 라이브 방이 아직 연결되지 않았습니다. 연결 완료 후 이 버튼에서 바로 입장할 수 있습니다.' })}
+                onDetails={() => { if (activeCourse) onOpenCourse(activeCourse) }} />
+              <StudentCourseList courses={courses} activeCourseId={liveSession?.courseId} onOpenCourse={onOpenCourse} />
             </>
           )}
         </div>

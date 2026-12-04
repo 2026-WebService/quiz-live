@@ -21,6 +21,12 @@ export interface CourseResponse {
   createdAt: string
 }
 
+export interface CourseMemberResponse {
+  studentId: number
+  name: string
+  joinedAt: string
+}
+
 export interface VideoSummary {
   videoId: number
   courseId: number
