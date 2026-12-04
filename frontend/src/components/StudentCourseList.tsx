@@ -1,8 +1,8 @@
 import type { CourseResponse } from '../types'
 
-interface StudentCourseListProps { courses: CourseResponse[]; activeCourseId?: number }
+interface StudentCourseListProps { courses: CourseResponse[]; activeCourseId?: number; onOpenCourse: (course: CourseResponse) => void }
 
-export default function StudentCourseList({ courses, activeCourseId }: StudentCourseListProps) {
+export default function StudentCourseList({ courses, activeCourseId, onOpenCourse }: StudentCourseListProps) {
   const remaining = courses.filter((course) => course.courseId !== activeCourseId)
   return (
     <section className="student-courses" aria-labelledby="student-courses-heading">
@@ -15,6 +15,7 @@ export default function StudentCourseList({ courses, activeCourseId }: StudentCo
             <li key={course.courseId}><article>
               <div><h3>{course.title}</h3><p>{course.professorName} 교수</p></div>
               <p className="course-schedule">{course.description ?? '일정 미정'}</p>
+              <button type="button" className="link" onClick={() => onOpenCourse(course)}>수업 상세</button>
             </article></li>
           ))}
         </ul>
