@@ -20,6 +20,9 @@ public interface LiveQuizRepository extends JpaRepository<LiveQuiz, Long> {
     @EntityGraph(attributePaths = "question")
     List<LiveQuiz> findAllBySessionIdOrderByPositionSecAscIdAsc(Long sessionId);
 
+    // 라이브 방에서 출제된 적 있는 문제인지 (출제된 문제는 수정 · 삭제 불가)
+    boolean existsByQuestionId(Long questionId);
+
     // 방에서 마지막으로 출제된 퀴즈
     Optional<LiveQuiz> findFirstBySessionIdOrderByIdDesc(Long sessionId);
 

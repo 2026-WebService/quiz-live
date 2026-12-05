@@ -345,6 +345,8 @@ public class LiveSessionService {
             final double positionSec,
             final Instant now
     ) {
+        // 출제하는 동안 문제가 수정 · 삭제되지 않도록 문제 행을 잠근다 (QuestionService와 같은 행)
+        entityManager.lock(question, LockModeType.PESSIMISTIC_READ);
         session.openQuiz(positionSec, now);
         final LiveQuiz liveQuiz = liveQuizRepository.save(new LiveQuiz(session, question, positionSec, now));
 
