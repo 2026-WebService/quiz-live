@@ -80,6 +80,44 @@ video:
     # libx264 인코딩 속도 (ultrafast ~ veryslow, 느릴수록 같은 화질에 용량이 작다)
     preset: veryfast
 
+# 코드 채점 · 다시 풀기 실행기
+judge:
+  # isolate: 격리 실행 (운영 서버, isolate 설치 · isolate.service 실행 필요)
+  # local: 격리 없이 바로 실행 (맥 개발용, 운영에서 쓰면 학생 코드가 서버 권한으로 실행됨)
+  runner: isolate
+  isolate-path: isolate
+  # isolate 박스 번호 시작값 (box-id-start ~ box-id-start + max-concurrent - 1 사용)
+  box-id-start: 100
+  # 동시에 채점할 수 (나머지는 대기열, 라이브 제출이 연습보다 먼저)
+  max-concurrent: 2
+  # 학생 코드 컴파일 · 실행 프로그램 (isolate 안에서는 /usr, /bin, /lib 아래만 보인다)
+  paths:
+    python3: /usr/bin/python3
+    gcc: /usr/bin/gcc
+    javac: /usr/bin/javac
+    java: /usr/bin/java
+  compile:
+    time-sec: 10
+    memory-mb: 512
+  # 프로그램이 만드는 파일 하나의 최대 크기 (출력 포함)
+  output-limit-kb: 16384
+  # 언어별 테스트 케이스 하나당 제한
+  limits:
+    python:
+      time-sec: 3
+      memory-mb: 256
+    c:
+      time-sec: 1
+      memory-mb: 256
+    java:
+      time-sec: 3
+      memory-mb: 512
+
+replay:
+  practice:
+    # 다시 풀기 코드 실행 횟수 제한 (사용자당 1분에)
+    max-per-minute: 5
+
 live:
   # 자동 진행에서 퀴즈 마감 뒤 이어서 재생하기까지 기다리는 시간 (초)
   quiz-resume-delay-sec: 3

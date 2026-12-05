@@ -36,6 +36,7 @@
 | 409 | `ROLE_ALREADY_SET` | 이미 역할을 선택함 |
 | 409 | `VIDEO_NOT_READY` | 변환이 끝나지 않은 영상으로 라이브 방 생성 |
 | 409 | `VIDEO_IN_USE` | 라이브 방에 사용된 영상 삭제 |
+| 429 | `TOO_MANY_REQUESTS` | 다시 풀기 코드 실행 횟수 초과 (1분에 5회) |
 | 413 | `FILE_TOO_LARGE` | 업로드 파일 크기 초과 (`video.upload.max-file-size`) |
 | 409 | `ACTIVE_SESSION_EXISTS` | 수업에 이미 진행 중인 라이브 방이 있음 |
 | 409 | `INVALID_SESSION_STATE` | 현재 방 상태에서 할 수 없는 동작 |
@@ -103,8 +104,8 @@
 | S8 | PUT | `/submissions/{submissionId}/review` | 교수 | 그림 점수·코멘트 | ⏳ |
 | M1 | GET | `/live-sessions/{sessionId}/chat-messages` | 멤버 | 채팅 기록 | ✅ |
 | R1 | GET | `/live-sessions/{sessionId}/replay` | 멤버 | 다시보기 정보 | ✅ |
-| R2 | POST | `/live-quizzes/{liveQuizId}/practice` | 학생 | 다시 풀기 (객관식만) | ✅ |
-| R3 | GET | `/practice-runs/{practiceRunId}` | 본인 | 다시 풀기 실행 결과 (폴링) | ⏳ |
+| R2 | POST | `/live-quizzes/{liveQuizId}/practice` | 학생 | 다시 풀기 | ✅ |
+| R3 | GET | `/practice-runs/{practiceRunId}` | 본인 | 다시 풀기 실행 결과 (폴링) | ✅ |
 
 ### 수업 조회 응답
 
@@ -220,7 +221,30 @@ R2 `POST /live-quizzes/{liveQuizId}/practice` (학생)
 - 연습이라 저장하지 않고 라이브 결과 · 집계에 영향 없음
 - 끝나지 않은 방: `REPLAY_NOT_AVAILABLE`, 교수 · 다른 수업 학생: `FORBIDDEN`
 - 그림 문제: `INVALID_REQUEST` (화면에서 그려보기만)
-- 코드 문제: 아직 지원하지 않음 (`503 SERVICE_UNAVAILABLE`). 코드 실행기(S2 채점과 같은 실행 환경)가 생기면 `202 { practiceRunId }` + R3 폴링으로 구현
+- 코드: `{ "language": "PYTHON", "sourceCode": "..." }` → `202 { "practiceRunId": "uuid" }`, 결과는 R3 폴링
+  - 문제에서 허용하지 않은 언어: `UNSUPPORTED_LANGUAGE`, 코드가 비었거나 64KB 초과: `INVALID_REQUEST`
+  - 사용자당 1분에 5회 (`429 TOO_MANY_REQUESTS`). 라이브 채점이 연습보다 먼저 처리된다
+
+R3 `GET /practice-runs/{practiceRunId}` (본인) → `{ "practiceRunId", "status", "result" }`
+
+- `status`: `PENDING` → `RUNNING` → `DONE`, `DONE`이 될 때까지 `result`는 `null` (1초마다 폴링)
+- `result`: `{ verdict, compileMessage, passedCount, totalCount, testCaseResults: [{ index, sample, verdict, timeMs, actualOutput }] }`
+  - `verdict`: 모두 통과하면 `ACCEPTED`, 아니면 처음 틀린 테스트 케이스의 결과
+  - `COMPILE_ERROR`면 `compileMessage`에 컴파일러 메시지, `testCaseResults`는 빈 배열
+  - `actualOutput`: 공개(sample) 테스트 케이스만 값이 있고 비공개는 `null`
+  - 출력 비교는 줄 끝 공백과 끝의 빈 줄을 무시한다
+- 다른 사람의 실행 · 없는 실행 · 끝나고 10분 지난 실행: `404`. 서버 재시작 시 사라진다
+- 실행기 오류(샌드박스 고장)면 `500 INTERNAL_SERVER_ERROR`
+
+### 코드 실행기
+
+S2(라이브 채점)와 R2 · R3(다시 풀기)가 같이 쓴다 (`domain/judge`)
+
+- 운영은 isolate(IOI 샌드박스)로 격리 실행: 제출마다 별도 사용자 · 네임스페이스, 네트워크 차단, cgroup으로 CPU 시간 · 메모리 · 프로세스 수 · 파일 크기 제한
+- 언어: Python(`Main.py`), C(`main.c`, `gcc -O2 -std=gnu11 -lm`), Java(`Main.java`, `public class Main`)
+- 제한은 언어별 서버 설정 (`judge.limits.*`, 기본 C 1초 · Python 3초 · Java 3초, 메모리 256 · 256 · 512MB)
+- 대기열: `judge.max-concurrent`개씩 채점, 라이브 제출(`LIVE`)이 연습(`PRACTICE`)보다 먼저
+- 사용: `judgeQueue.submit(JudgeRequest, JudgePriority.LIVE, onStart)` → `CompletableFuture<JudgeResult>`
 
 ## WebSocket (STOMP)
 
