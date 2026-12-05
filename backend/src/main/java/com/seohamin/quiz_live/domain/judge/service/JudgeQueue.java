@@ -38,6 +38,8 @@ public class JudgeQueue {
     );
     private final AtomicLong sequence = new AtomicLong();
     private final List<Thread> workers = new ArrayList<>();
+    // 서버 종료 중이면 true (중단된 채점을 실패로 끝내지 않는다)
+    private volatile boolean shuttingDown;
 
     public JudgeQueue(final CodeJudge codeJudge, final JudgeProperties properties) {
         this.codeJudge = codeJudge;
@@ -72,6 +74,7 @@ public class JudgeQueue {
 
     @PreDestroy
     public void shutdown() {
+        shuttingDown = true;
         workers.forEach(Thread::interrupt);
     }
 
@@ -89,6 +92,11 @@ public class JudgeQueue {
                 }
                 job.future().complete(codeJudge.judge(slot, job.request()));
             } catch (final Exception ex) {
+                if (shuttingDown) {
+                    // 서버 종료로 중단된 채점은 끝내지 않는다 (제출은 채점 중으로 남고 재시작 후 다시 채점된다)
+                    log.info("judge interrupted by shutdown: slot={}", slot);
+                    return;
+                }
                 log.error("judge failed: slot={}, language={}", slot, job.request().language(), ex);
                 job.future().completeExceptionally(ex);
             }

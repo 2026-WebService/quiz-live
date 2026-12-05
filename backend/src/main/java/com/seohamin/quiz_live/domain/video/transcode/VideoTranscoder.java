@@ -44,6 +44,9 @@ public class VideoTranscoder {
 
     // 영상 ID → 진행률 (대기 · 변환 중인 영상만)
     private final Map<Long, Integer> progress = new ConcurrentHashMap<>();
+    // 서버 종료 중이면 true (중단된 변환을 실패로 기록하지 않는다)
+    private volatile boolean shuttingDown;
+
     // 영상 ID → 실행 중인 ffmpeg (삭제 시 중단)
     private final Map<Long, Process> running = new ConcurrentHashMap<>();
 
@@ -81,7 +84,9 @@ public class VideoTranscoder {
 
     @PreDestroy
     public void shutdown() {
-        // 서버 종료 시 실행 중인 ffmpeg도 함께 끝낸다 (재시작하면 처음부터 다시 변환)
+        // 서버 종료 시 실행 중인 ffmpeg도 함께 끝낸다
+        // 이때 생기는 실패는 기록하지 않아서 TRANSCODING으로 남고, 재시작하면 처음부터 다시 변환한다
+        shuttingDown = true;
         running.values().forEach(Process::destroyForcibly);
         executor.shutdown();
     }
@@ -157,6 +162,11 @@ public class VideoTranscoder {
     }
 
     private void fail(final Long videoId, final String reason, final Exception ex) {
+        if (shuttingDown) {
+            // 서버 종료로 중단된 변환: 원본을 남겨 두고 재시작 후 다시 변환한다
+            log.info("video transcode interrupted by shutdown, will resume on restart: videoId={}", videoId);
+            return;
+        }
         log.error("video transcode failed: videoId={}, reason={}", videoId, reason, ex);
         videoStorage.deleteHls(videoId);
         videoStorage.deleteSource(videoId);
