@@ -28,7 +28,7 @@ import com.seohamin.quiz_live.domain.question.dto.StudentQuestionResponse;
 import com.seohamin.quiz_live.domain.question.entity.Question;
 import com.seohamin.quiz_live.domain.question.service.QuestionQueryService;
 import com.seohamin.quiz_live.domain.video.entity.Video;
-import com.seohamin.quiz_live.domain.video.service.VideoQueryService;
+import com.seohamin.quiz_live.domain.video.entity.VideoStatus;
 import com.seohamin.quiz_live.global.exception.CustomException;
 import com.seohamin.quiz_live.global.exception.constants.ExceptionCode;
 import jakarta.persistence.EntityManager;
@@ -69,7 +69,6 @@ public class LiveSessionService {
     private final LiveSessionRepository liveSessionRepository;
     private final LiveQuizRepository liveQuizRepository;
     private final CourseMembershipService courseMembershipService;
-    private final VideoQueryService videoQueryService;
     private final QuestionQueryService questionQueryService;
     private final ApplicationEventPublisher eventPublisher;
     private final EntityManager entityManager;
@@ -80,22 +79,26 @@ public class LiveSessionService {
 
     /**
      * L1 라이브 방 생성 (교수)
+     * 수업은 영상이 속한 수업으로 정해진다
      */
     @Transactional
-    public LiveSessionResponse createSession(
-            final String userIdStr,
-            final Long courseId,
-            final LiveSessionCreateRequest request
-    ) {
+    public LiveSessionResponse createSession(final String userIdStr, final LiveSessionCreateRequest request) {
         final Long userId = Long.parseLong(userIdStr);
 
-        // 같은 수업에 방 생성 요청이 동시에 들어와도 진행 중인 방이 1개만 생기도록 수업 행을 먼저 잠근다
-        // (잠그기 전에 다른 조회를 하면 MariaDB 트랜잭션 스냅샷이 먼저 잡혀서 아래 중복 검사가 다른 요청의 방을 못 본다)
-        if (entityManager.find(Course.class, courseId, LockModeType.PESSIMISTIC_WRITE) == null) {
+        // 같은 수업에 방 생성 요청이 동시에 들어와도 진행 중인 방이 1개만 생기도록 수업 행을 잠근다
+        // 잠그기 전에 일반 조회를 하면 MariaDB 트랜잭션 스냅샷이 먼저 잡혀서 아래 중복 검사가 다른 요청의 방을 못 보므로,
+        // 수업을 알아내는 영상 조회도 잠금 조회(공유 잠금)로 한다
+        final Video video = entityManager.find(Video.class, request.videoId(), LockModeType.PESSIMISTIC_READ);
+        if (video == null) {
             throw new CustomException(ExceptionCode.NOT_FOUND);
         }
+        final Long courseId = video.getCourse().getId();
+        entityManager.find(Course.class, courseId, LockModeType.PESSIMISTIC_WRITE);
+
         final Course course = courseMembershipService.requireProfessor(courseId, userId);
-        final Video video = videoQueryService.getReadyVideoForCourse(courseId, request.videoId());
+        if (video.getStatus() != VideoStatus.READY) {
+            throw new CustomException(ExceptionCode.VIDEO_NOT_READY);
+        }
 
         if (liveSessionRepository.existsByCourseIdAndStatusNot(courseId, SessionStatus.ENDED)) {
             throw new CustomException(ExceptionCode.ACTIVE_SESSION_EXISTS);

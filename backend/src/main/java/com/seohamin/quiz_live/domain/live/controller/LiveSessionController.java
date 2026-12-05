@@ -36,22 +36,21 @@ public class LiveSessionController {
 
     private final LiveSessionService liveSessionService;
 
-    @Operation(summary = "L1 라이브 방 생성 (교수)", description = "변환이 끝난(READY) 영상만 쓸 수 있고, 수업마다 진행 중인 방은 1개만 둘 수 있다.")
-    @PostMapping("/courses/{courseId}/live-sessions")
+    @Operation(summary = "L1 라이브 방 생성 (교수)", description = "수업은 영상이 속한 수업으로 정해진다. 변환이 끝난(READY) 영상만 쓸 수 있고, 수업마다 진행 중인 방은 1개만 둘 수 있다.")
+    @PostMapping("/live-sessions")
     public ResponseEntity<LiveSessionResponse> createSession(
             @AuthenticationPrincipal final String userIdStr,
-            @PathVariable final Long courseId,
             @Valid @RequestBody final LiveSessionCreateRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(liveSessionService.createSession(userIdStr, courseId, request));
+                .body(liveSessionService.createSession(userIdStr, request));
     }
 
-    @Operation(summary = "L2 라이브 방 목록 (멤버)", description = "최신순. status를 주면 해당 상태만 (예: ?status=ENDED).")
-    @GetMapping("/courses/{courseId}/live-sessions")
+    @Operation(summary = "L2 라이브 방 목록 (멤버)", description = "최신순. status를 주면 해당 상태만 (예: ?courseId=3&status=ENDED).")
+    @GetMapping("/live-sessions")
     public ResponseEntity<List<LiveSessionResponse>> getSessions(
             @AuthenticationPrincipal final String userIdStr,
-            @PathVariable final Long courseId,
+            @RequestParam final Long courseId,
             @RequestParam(required = false) final SessionStatus status
     ) {
         return ResponseEntity.ok(liveSessionService.getSessions(userIdStr, courseId, status));

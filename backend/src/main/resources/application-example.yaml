@@ -59,3 +59,27 @@ stomp:
 cors:
   # 허용할 프론트 주소 (여러 개면 콤마로 구분)
   allowed-origins: http://localhost:5173
+
+# 영상 업로드 · HLS 변환
+video:
+  # 원본 · HLS · 업로드 임시 파일을 저장할 폴더
+  storage-path: ./video-data
+  # ffmpeg · ffprobe 경로 (PATH에 있으면 이름만 써도 된다)
+  ffmpeg: /usr/bin/ffmpeg
+  ffprobe: /usr/bin/ffprobe
+  upload:
+    # 업로드 가능한 영상 최대 크기 (리버스 프록시의 업로드 제한도 같이 늘려야 한다)
+    max-file-size: 5GB
+  transcode:
+    # 동시에 변환할 영상 수 (나머지는 대기열)
+    max-concurrent: 1
+    # H.264 인코더: libx264, h264_nvenc, h264_qsv, h264_videotoolbox, h264_v4l2m2m
+    h264-encoder: libx264
+    # 디코딩 하드웨어 가속 (비우면 사용 안 함): cuda, qsv, videotoolbox, v4l2m2m, drm
+    hwaccel: ""
+    # libx264 인코딩 속도 (ultrafast ~ veryslow, 느릴수록 같은 화질에 용량이 작다)
+    preset: veryfast
+
+live:
+  # 자동 진행에서 퀴즈 마감 뒤 이어서 재생하기까지 기다리는 시간 (초)
+  quiz-resume-delay-sec: 3

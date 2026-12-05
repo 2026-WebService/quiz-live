@@ -34,6 +34,8 @@
 | 409 | `ALREADY_JOINED_COURSE` | 이미 참여한 수업 |
 | 409 | `ROLE_ALREADY_SET` | 이미 역할을 선택함 |
 | 409 | `VIDEO_NOT_READY` | 변환이 끝나지 않은 영상으로 라이브 방 생성 |
+| 409 | `VIDEO_IN_USE` | 라이브 방에 사용된 영상 삭제 |
+| 413 | `FILE_TOO_LARGE` | 업로드 파일 크기 초과 (`video.upload.max-file-size`) |
 | 409 | `ACTIVE_SESSION_EXISTS` | 수업에 이미 진행 중인 라이브 방이 있음 |
 | 409 | `INVALID_SESSION_STATE` | 현재 방 상태에서 할 수 없는 동작 |
 | 409 | `QUIZ_CLOSED` | 마감된 퀴즈에 제출 |
@@ -70,19 +72,19 @@
 | C3 | GET | `/courses/{courseId}` | 멤버 | 수업 상세 | ⏳ |
 | C4 | POST | `/courses/join` | 학생 | 참여 코드로 수업 참여 | ✅ |
 | C5 | GET | `/courses/{courseId}/members` | 교수 | 참여 학생 목록 | ⏳ |
-| V1 | POST | `/courses/{courseId}/videos` | 교수 | 영상 업로드 (202) | ⏳ |
-| V2 | GET | `/courses/{courseId}/videos` | 교수 | 영상 목록 | ⏳ |
-| V3 | GET | `/videos/{videoId}` | 교수 | 영상 상세 | ⏳ |
-| V4 | GET | `/videos/{videoId}/status` | 교수 | 변환 상태 (폴링) | ⏳ |
-| V5 | DELETE | `/videos/{videoId}` | 교수 | 영상 삭제 | ⏳ |
-| V6 | GET | `/videos/{videoId}/hls/**` | 시청 권한 | HLS 재생 파일 | ⏳ |
+| V1 | POST | `/videos` | 교수 | 영상 업로드 (202) | ✅ |
+| V2 | GET | `/videos?courseId={courseId}` | 교수 | 영상 목록 | ✅ |
+| V3 | GET | `/videos/{videoId}` | 교수 | 영상 상세 | ✅ |
+| V4 | GET | `/videos/{videoId}/status` | 교수 | 변환 상태 (폴링) | ✅ |
+| V5 | DELETE | `/videos/{videoId}` | 교수 | 영상 삭제 | ✅ |
+| V6 | GET | `/videos/{videoId}/hls/**` | 시청 권한 | HLS 재생 파일 | ✅ |
 | Q1 | POST | `/videos/{videoId}/questions` | 교수 | 문제 등록 | ✅ |
 | Q2 | GET | `/videos/{videoId}/questions` | 교수 | 문제 목록 | ✅ |
 | Q3 | GET | `/questions/{questionId}` | 교수 | 문제 상세 | ✅ |
 | Q4 | PUT | `/questions/{questionId}` | 교수 | 문제 수정 | ✅ |
 | Q5 | DELETE | `/questions/{questionId}` | 교수 | 문제 삭제 | ✅ |
-| L1 | POST | `/courses/{courseId}/live-sessions` | 교수 | 라이브 방 생성 | ✅ |
-| L2 | GET | `/courses/{courseId}/live-sessions` | 멤버 | 라이브 방 목록 (`?status=`) | ✅ |
+| L1 | POST | `/live-sessions` | 교수 | 라이브 방 생성 | ✅ |
+| L2 | GET | `/live-sessions?courseId={courseId}` | 멤버 | 라이브 방 목록 (`&status=`) | ✅ |
 | L3 | GET | `/live-sessions/{sessionId}` | 멤버 | 현재 상태 스냅샷 | ✅ |
 | L4 | POST | `/live-sessions/{sessionId}/start` | 교수 | 수업 시작 | ✅ |
 | L5 | POST | `/live-sessions/{sessionId}/playback` | 교수 | 재생 제어 | ✅ |
@@ -149,12 +151,37 @@
 - `triggerSec`(선택, 0 이상 정수): 라이브 방에서 영상의 이 위치(초)에 서버가 자동 출제한다. 없으면 자동 출제 안 함 (L6으로 직접 출제는 가능). 영상 길이를 알면 그보다 작아야 한다 (`INVALID_QUESTION_OPTION`). Q4에서 빼고 보내면 자동 출제가 해제된다
 - 학생에게는 정답(`answerIndex`)과 비공개 테스트케이스를 뺀 형식으로 보낸다
 
+### 영상 API
+
+V1 업로드 `multipart/form-data`: `courseId`(필수, 내가 만든 수업), `file`(영상 파일), `title`(필수, 255자 이하), `description`(선택, 1000자 이하) → `202 { "videoId": 7, "status": "PENDING" }`
+
+- 서버가 ffprobe로 열어 영상 스트림이 있는지 확인한다. 읽을 수 없거나 아래 형식이 아니면 `400 UNSUPPORTED_VIDEO_FORMAT`
+  - 받는 형식: mp4 · mov, mkv · webm, avi, wmv(asf), flv, mpeg-ts, mpeg-ps, ogg
+  - HLS 재생목록 · concat 목록처럼 다른 파일을 참조하는 형식은 받지 않는다 (서버 파일을 읽게 하는 공격 방지)
+- 업로드되면 변환 대기열에 들어간다 (`PENDING` → `TRANSCODING` → `READY` / `FAILED`). 동시에 `video.transcode.max-concurrent`개씩 변환
+- 화질: 1080p · 720p · 480p 중 원본 이하만 만든다 (세로 영상은 짧은 쪽 기준). 원본이 480p보다 작으면 원본 크기 하나
+- 변환이 끝나면 원본은 지운다. 서버가 재시작되면 끝나지 않은 영상을 처음부터 다시 변환한다
+- 영상 길이(`durationSec`)는 업로드할 때 읽어 둔다 → 문제의 `triggerSec` 검사, 라이브 방 영상 끝 자동 종료에 사용
+
+| API | 응답 |
+| --- | --- |
+| V2 목록 | `[{ videoId, title, status, durationSec, createdAt }]` 최신순 |
+| V3 상세 | `{ videoId, courseId, title, description, status, durationSec, renditions, hlsUrl, failureReason, createdAt }` |
+| V4 상태 | `{ videoId, status, progress, failureReason }` (`progress` 0~100, 3초마다 폴링) |
+
+- `durationSec` · `renditions` · `hlsUrl`은 `READY`일 때만, `failureReason`은 `FAILED`일 때만 값이 있다
+- V5 삭제: 라이브 방에 사용된 영상은 `409 VIDEO_IN_USE`. 영상에 등록된 문제도 함께 삭제. 변환 중이면 변환을 멈추고 삭제
+- V6 HLS: `hlsUrl`(`/api/v1/videos/{videoId}/hls/master.m3u8`)부터 플레이어가 `{화질}/index.m3u8` → `{화질}/seg_00000.ts` 순으로 요청한다
+  - 시청 권한: 수업의 교수, 또는 이 영상으로 라이브 방이 시작된(진행 중 · 종료) 수업의 학생. 대기(`WAITING`) 중에는 학생이 미리 볼 수 없다
+  - 인증: hls.js의 `xhrSetup`으로 요청마다 `Authorization` 헤더를 붙인다
+
 ### 라이브 방 생성 (L1)
 
 ```json
 { "videoId": 3, "scheduledStartAt": "2026-12-08T01:00:00Z" }
 ```
 
+- 수업은 영상이 속한 수업으로 정해진다 (해당 수업을 만든 교수만 가능). 없는 영상 `404`, 내 수업의 영상이 아니면 `403`
 - `scheduledStartAt`(선택): 예약 시작 시각. 그 시각에 서버가 수업을 시작한다 (`SESSION_STARTED`). 현재보다 미래여야 한다 (`INVALID_REQUEST`)
 - 예약했어도 교수가 L4로 먼저 시작할 수 있고, 시작 전에 L8로 취소(종료)할 수 있다
 - L1 · L2 응답과 L3 스냅샷에 `scheduledStartAt`이 포함된다 (대기 화면 카운트다운용, 예약 안 했으면 `null`)

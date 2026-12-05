@@ -24,6 +24,12 @@ public interface LiveSessionRepository extends JpaRepository<LiveSession, Long> 
     @Query("select s.id from LiveSession s where s.status in :statuses")
     List<Long> findIdsByStatusIn(@Param("statuses") Collection<SessionStatus> statuses);
 
+    // 라이브 방에 사용된 영상인지 (사용된 영상은 다시보기 때문에 삭제 불가)
+    boolean existsByVideoId(Long videoId);
+
+    // 학생 영상 시청 권한: 이 영상으로 시작된(진행 중이거나 끝난) 라이브 방이 있는지
+    boolean existsByVideoIdAndStatusNot(Long videoId, SessionStatus status);
+
     boolean existsByCourseIdAndStatusNot(Long courseId, SessionStatus status);
 
     @EntityGraph(attributePaths = "video")

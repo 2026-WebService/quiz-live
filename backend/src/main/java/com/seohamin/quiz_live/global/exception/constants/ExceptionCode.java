@@ -14,12 +14,16 @@ public enum ExceptionCode {
     USER_NOT_EXIST(HttpStatus.BAD_REQUEST, "유저가 존재하지 않습니다."),
     INVALID_PAGING_PARAMETER(HttpStatus.BAD_REQUEST, "페이지네이션 파라미터가 잘못되어있습니다."),
     INVALID_QUESTION_OPTION(HttpStatus.BAD_REQUEST, "문제 유형에 필요한 값(보기·정답, 언어·테스트케이스, 배점)이 잘못되었습니다."),
+    UNSUPPORTED_VIDEO_FORMAT(HttpStatus.BAD_REQUEST, "영상으로 읽을 수 없는 파일입니다."),
 
     VIDEO_NOT_READY(HttpStatus.CONFLICT, "변환이 완료되지 않은 영상입니다."),
     ALREADY_JOINED_COURSE(HttpStatus.CONFLICT, "이미 참여한 수업입니다."),
     ROLE_ALREADY_SET(HttpStatus.CONFLICT, "이미 역할을 선택했습니다."),
     ACTIVE_SESSION_EXISTS(HttpStatus.CONFLICT, "수업에 이미 진행 중인 라이브 방이 있습니다."),
     INVALID_SESSION_STATE(HttpStatus.CONFLICT, "현재 방 상태에서 할 수 없는 동작입니다."),
+    VIDEO_IN_USE(HttpStatus.CONFLICT, "라이브 방에 사용된 영상은 삭제할 수 없습니다."),
+
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "업로드할 수 있는 파일 크기를 넘었습니다."),
 
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
     TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "토큰이 만료되었습니다."),
