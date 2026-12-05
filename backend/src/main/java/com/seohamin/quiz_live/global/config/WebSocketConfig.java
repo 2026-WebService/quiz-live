@@ -38,6 +38,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     // 엔트포인트 등록
     @Override
     public void registerStompEndpoints(final StompEndpointRegistry stompEndpointRegistry){
+        // 한 연결에서 보낸 메시지를 보낸 순서대로 처리 (기본은 여러 스레드가 동시에 처리해서 채팅 순서가 섞일 수 있다)
+        stompEndpointRegistry.setPreserveReceiveOrder(true);
         stompEndpointRegistry.addEndpoint("/ws")
                 .setAllowedOriginPatterns(ALLOWED_ORIGINS.toArray(String[]::new)) //cors 설정
                 .withSockJS();
@@ -50,6 +52,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         messageBrokerRegistry.setApplicationDestinationPrefixes("/app");
 
         // 서버 -> 클라이언트
+        // 한 연결로 가는 메시지를 순서대로 전송 (채팅 · 방 이벤트 순서 보장)
+        messageBrokerRegistry.setPreservePublishOrder(true);
         messageBrokerRegistry.setUserDestinationPrefix("/user"); //개인 에러 전송용
         messageBrokerRegistry.enableStompBrokerRelay("/topic", "/queue")
                 .setRelayHost(RELAY_HOST)

@@ -100,7 +100,7 @@
 | S6 | GET | `/live-quizzes/{liveQuizId}/submissions/me` | 학생 | 내 제출 결과 | ⏳ |
 | S7 | GET | `/submissions/{submissionId}/drawing` | 본인·교수 | 그림 이미지 | ⏳ |
 | S8 | PUT | `/submissions/{submissionId}/review` | 교수 | 그림 점수·코멘트 | ⏳ |
-| M1 | GET | `/live-sessions/{sessionId}/chat-messages` | 멤버 | 채팅 기록 | ⏳ |
+| M1 | GET | `/live-sessions/{sessionId}/chat-messages` | 멤버 | 채팅 기록 | ✅ |
 | R1 | GET | `/live-sessions/{sessionId}/replay` | 멤버 | 다시보기 정보 | ⏳ |
 | R2 | POST | `/live-quizzes/{liveQuizId}/practice` | 학생 | 다시 풀기 | ⏳ |
 | R3 | GET | `/practice-runs/{practiceRunId}` | 본인 | 다시 풀기 실행 결과 (폴링) | ⏳ |
@@ -208,6 +208,38 @@ V1 업로드 `multipart/form-data`: `courseId`(필수, 내가 만든 수업), `f
 - 구독 주소는 `/` 대신 `.`으로 구분한다. RabbitMQ STOMP는 `/topic/` 뒤에 `/`가 더 있으면 `Invalid destination`으로 거부한다
 - 방 이벤트 · 채팅 구독은 해당 수업의 멤버만 가능. 아니면 `/user/queue/errors`로 `FORBIDDEN`(방이 없으면 `NOT_FOUND`)이 오고 구독되지 않는다
 - 와일드카드(`*`, `#`) 구독, 위 표에 없는 주소 구독, `/app/**` 외의 주소로 SEND는 `FORBIDDEN`
+
+### 채팅
+
+보내기 `SEND /app/live-sessions/{sessionId}/chat` → `{ "content": "질문 있습니다" }`
+
+받기 `/topic/live-sessions.{sessionId}.chat` (M1 메시지 형식과 같음)
+
+```json
+{
+  "messageId": 501,
+  "sessionId": 12,
+  "senderId": 5,
+  "senderName": "홍길동",
+  "senderRole": "STUDENT",
+  "content": "질문 있습니다",
+  "sentAt": "2026-11-24T07:05:00.000Z"
+}
+```
+
+- 수업 멤버(교수 · 학생)만 보낼 수 있고, 서버가 DB에 저장한 뒤 방 전체에 보낸다 (보낸 사람도 받는다)
+- 에러는 보낸 사람의 `/user/queue/errors`로 온다
+  - 비었거나 500자 초과: `INVALID_REQUEST` (길이는 JS `length`와 같은 UTF-16 기준, 이모지는 2자)
+  - 종료된 방: `INVALID_SESSION_STATE`
+  - 멤버 아님: `FORBIDDEN`, 없는 방: `NOT_FOUND`
+- 한 연결에서 보낸 메시지는 보낸 순서대로 처리 · 전송된다
+
+M1 `GET /live-sessions/{sessionId}/chat-messages?afterId=&size=` → `{ "messages": [...], "hasNext": false }`
+
+- 오래된 순. `afterId` 없으면 처음부터, `size` 기본 50 (1~100, 벗어나면 `INVALID_REQUEST`)
+- 라이브 재접속: 마지막으로 받은 `messageId`를 `afterId`로 넣어 놓친 메시지를 받는다. `hasNext`면 마지막 `messageId`로 이어서 요청
+- 종료된 방도 읽을 수 있다 (다시보기)
+- 입장 순서: 채팅 구독 → M1로 기록 조회 → 겹친 메시지는 `messageId`로 중복 제거
 
 ### 방 이벤트
 
