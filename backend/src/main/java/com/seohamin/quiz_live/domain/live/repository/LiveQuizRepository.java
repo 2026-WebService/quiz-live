@@ -3,6 +3,7 @@ package com.seohamin.quiz_live.domain.live.repository;
 import com.seohamin.quiz_live.domain.live.entity.LiveQuiz;
 import com.seohamin.quiz_live.domain.question.entity.Question;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,6 +15,10 @@ public interface LiveQuizRepository extends JpaRepository<LiveQuiz, Long> {
 
     // 방에서 아직 마감되지 않은 퀴즈 (QUIZ_OPEN 상태일 때 1건)
     Optional<LiveQuiz> findFirstBySessionIdAndClosedAtIsNullOrderByIdDesc(Long sessionId);
+
+    // 다시보기: 방에서 출제된 퀴즈를 영상 위치순으로 (문제 함께 조회)
+    @EntityGraph(attributePaths = "question")
+    List<LiveQuiz> findAllBySessionIdOrderByPositionSecAscIdAsc(Long sessionId);
 
     // 방에서 마지막으로 출제된 퀴즈
     Optional<LiveQuiz> findFirstBySessionIdOrderByIdDesc(Long sessionId);

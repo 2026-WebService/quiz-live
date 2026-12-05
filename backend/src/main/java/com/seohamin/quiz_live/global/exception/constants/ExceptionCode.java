@@ -30,6 +30,7 @@ public enum ExceptionCode {
 
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     ROLE_REQUIRED(HttpStatus.FORBIDDEN, "역할을 먼저 선택해야 합니다."),
+    REPLAY_NOT_AVAILABLE(HttpStatus.FORBIDDEN, "수업이 끝난 뒤에 다시보기를 할 수 있습니다."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
     FORBIDDEN_USER_RESOURCE_ACCESS(HttpStatus.FORBIDDEN, "해당 정보에 접근할 수 없습니다."),
 

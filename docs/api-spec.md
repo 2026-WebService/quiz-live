@@ -29,6 +29,7 @@
 | 400 | `UNSUPPORTED_VIDEO_FORMAT` | 영상으로 읽을 수 없는 파일 |
 | 401 | `UNAUTHORIZED` / `TOKEN_EXPIRED` | 인증 없음 / access token 만료 |
 | 403 | `FORBIDDEN` | 권한 없음 (다른 수업, 역할 불일치) |
+| 403 | `REPLAY_NOT_AVAILABLE` | 끝나지 않은 라이브 방의 다시보기 · 다시 풀기 |
 | 403 | `ROLE_REQUIRED` | 역할을 아직 선택하지 않음 |
 | 404 | `NOT_FOUND` | 리소스 없음 |
 | 409 | `ALREADY_JOINED_COURSE` | 이미 참여한 수업 |
@@ -101,8 +102,8 @@
 | S7 | GET | `/submissions/{submissionId}/drawing` | 본인·교수 | 그림 이미지 | ⏳ |
 | S8 | PUT | `/submissions/{submissionId}/review` | 교수 | 그림 점수·코멘트 | ⏳ |
 | M1 | GET | `/live-sessions/{sessionId}/chat-messages` | 멤버 | 채팅 기록 | ✅ |
-| R1 | GET | `/live-sessions/{sessionId}/replay` | 멤버 | 다시보기 정보 | ⏳ |
-| R2 | POST | `/live-quizzes/{liveQuizId}/practice` | 학생 | 다시 풀기 | ⏳ |
+| R1 | GET | `/live-sessions/{sessionId}/replay` | 멤버 | 다시보기 정보 | ✅ |
+| R2 | POST | `/live-quizzes/{liveQuizId}/practice` | 학생 | 다시 풀기 (객관식만) | ✅ |
 | R3 | GET | `/practice-runs/{practiceRunId}` | 본인 | 다시 풀기 실행 결과 (폴링) | ⏳ |
 
 ### 수업 조회 응답
@@ -191,6 +192,35 @@ V1 업로드 `multipart/form-data`: `courseId`(필수, 내가 만든 수업), `f
 - `scheduledStartAt`(선택): 예약 시작 시각. 그 시각에 서버가 수업을 시작한다 (`SESSION_STARTED`). 현재보다 미래여야 한다 (`INVALID_REQUEST`)
 - 예약했어도 교수가 L4로 먼저 시작할 수 있고, 시작 전에 L8로 취소(종료)할 수 있다
 - L1 · L2 응답과 L3 스냅샷에 `scheduledStartAt`이 포함된다 (대기 화면 카운트다운용, 예약 안 했으면 `null`)
+
+### 다시보기
+
+R1 `GET /live-sessions/{sessionId}/replay` (멤버)
+
+```json
+{
+  "sessionId": 12,
+  "videoId": 7,
+  "videoTitle": "3주차 자료구조",
+  "hlsUrl": "/api/v1/videos/7/hls/master.m3u8",
+  "endedAt": "2026-11-24T08:00:00Z",
+  "quizzes": [
+    { "liveQuizId": 31, "positionSec": 754.2, "question": { "...": "학생용 문제 형식" } }
+  ]
+}
+```
+
+- 끝난(`ENDED`) 방만 가능, 아니면 `403 REPLAY_NOT_AVAILABLE`
+- `quizzes`: 라이브 때 출제된 퀴즈를 영상 위치(`positionSec`) 순으로. 다시보기 중 이 위치에 오면 문제를 띄운다
+- 영상은 `hlsUrl`로 재생 (V6, 끝난 방의 학생은 시청 가능). 채팅은 M1을 `afterId` 없이 처음부터 읽는다
+
+R2 `POST /live-quizzes/{liveQuizId}/practice` (학생)
+
+- 객관식: `{ "choiceIndex": 1 }` → `200 { "correct": false }`. 보기 범위를 벗어나면 `INVALID_REQUEST`
+- 연습이라 저장하지 않고 라이브 결과 · 집계에 영향 없음
+- 끝나지 않은 방: `REPLAY_NOT_AVAILABLE`, 교수 · 다른 수업 학생: `FORBIDDEN`
+- 그림 문제: `INVALID_REQUEST` (화면에서 그려보기만)
+- 코드 문제: 아직 지원하지 않음 (`503 SERVICE_UNAVAILABLE`). 코드 실행기(S2 채점과 같은 실행 환경)가 생기면 `202 { practiceRunId }` + R3 폴링으로 구현
 
 ## WebSocket (STOMP)
 
