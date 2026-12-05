@@ -13,4 +13,8 @@ public class StompConstants {
 
     // 개인 에러 전송 주소 (클라이언트는 /user/queue/errors 구독)
     public static final String DEST_ERROR_QUEUE = "/queue/errors";
+    public static final String DEST_USER_ERROR_QUEUE = "/user" + DEST_ERROR_QUEUE;
+
+    // 클라이언트가 SEND할 수 있는 주소 prefix (@MessageMapping으로 서버가 처리)
+    public static final String APP_DESTINATION_PREFIX = "/app/";
 }

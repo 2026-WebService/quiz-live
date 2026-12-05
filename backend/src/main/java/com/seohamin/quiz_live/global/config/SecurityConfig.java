@@ -60,6 +60,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/**",
                                 "/ws/**" //웹소켓 대응 (STOMP CONNECT에서 인증)
                         ).permitAll()
+                        // 서버 시각 (클라이언트 시계 보정용)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/time").permitAll()
 
                         // 역할 선택 전에도 쓸 수 있는 API
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()
