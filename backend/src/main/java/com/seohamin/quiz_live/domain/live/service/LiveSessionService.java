@@ -27,6 +27,8 @@ import com.seohamin.quiz_live.domain.question.dto.QuestionResponse;
 import com.seohamin.quiz_live.domain.question.dto.StudentQuestionResponse;
 import com.seohamin.quiz_live.domain.question.entity.Question;
 import com.seohamin.quiz_live.domain.question.service.QuestionQueryService;
+import com.seohamin.quiz_live.domain.submission.entity.Submission;
+import com.seohamin.quiz_live.domain.submission.repository.SubmissionRepository;
 import com.seohamin.quiz_live.domain.video.entity.Video;
 import com.seohamin.quiz_live.domain.video.entity.VideoStatus;
 import com.seohamin.quiz_live.global.exception.CustomException;
@@ -68,6 +70,7 @@ public class LiveSessionService {
 
     private final LiveSessionRepository liveSessionRepository;
     private final LiveQuizRepository liveQuizRepository;
+    private final SubmissionRepository submissionRepository;
     private final CourseMembershipService courseMembershipService;
     private final QuestionQueryService questionQueryService;
     private final ApplicationEventPublisher eventPublisher;
@@ -396,7 +399,11 @@ public class LiveSessionService {
                                     ? QuestionResponse.from(liveQuiz.getQuestion())
                                     : StudentQuestionResponse.from(liveQuiz.getQuestion()),
                             liveQuiz.getDeadlineAt(),
-                            null // TODO: 답안 제출(S1) 구현 후 학생의 마지막 제출 ID
+                            // 학생이 이미 제출했으면 마지막 제출 ID (재접속해도 제출 상태 · 채점 결과를 다시 볼 수 있게)
+                            professor ? null : submissionRepository
+                                    .findFirstByLiveQuizIdAndStudentIdOrderByIdDesc(liveQuiz.getId(), userId)
+                                    .map(Submission::getId)
+                                    .orElse(null)
                     ))
                     .orElse(null);
         }
