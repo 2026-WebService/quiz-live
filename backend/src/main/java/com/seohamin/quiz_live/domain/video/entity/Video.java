@@ -49,6 +49,10 @@ public class Video {
     @Column(name = "hls_url", length = 2048)
     private String hlsUrl;
 
+    // 영상 길이 (초), 변환이 끝나면 채운다. 라이브 방은 이 시점에 자동 종료된다
+    @Column(name = "duration_sec")
+    private Double durationSec;
+
     @CreatedDate
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -65,5 +69,10 @@ public class Video {
         this.description = description;
         this.status = status;
         this.hlsUrl = hlsUrl;
+    }
+
+    // 변환 완료 후 영상 길이 기록
+    public void updateDurationSec(final Double durationSec) {
+        this.durationSec = durationSec;
     }
 }

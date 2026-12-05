@@ -66,6 +66,9 @@ public class QuestionService {
             }
         };
 
+        validateTriggerSec(video, request.triggerSec());
+        question.updateTriggerSec(request.triggerSec());
+
         return QuestionResponse.from(questionRepository.save(question));
     }
 
@@ -111,6 +114,8 @@ public class QuestionService {
             }
         }
         question.update(request.title(), request.content(), request.timeLimitSec());
+        validateTriggerSec(question.getVideo(), request.triggerSec());
+        question.updateTriggerSec(request.triggerSec());
 
         return QuestionResponse.from(question);
     }
@@ -127,6 +132,13 @@ public class QuestionService {
                 .orElseThrow(() -> new CustomException(ExceptionCode.NOT_FOUND));
         courseMembershipService.requireProfessor(question.getVideo().getCourse().getId(), userId);
         return question;
+    }
+
+    // 자동 출제 위치는 영상 길이를 알면 그 안이어야 한다
+    private void validateTriggerSec(final Video video, final Integer triggerSec) {
+        if (triggerSec != null && video.getDurationSec() != null && triggerSec >= video.getDurationSec()) {
+            throw new CustomException(ExceptionCode.INVALID_QUESTION_OPTION);
+        }
     }
 
     private void validateMcq(final List<String> choices, final Integer answerIndex) {

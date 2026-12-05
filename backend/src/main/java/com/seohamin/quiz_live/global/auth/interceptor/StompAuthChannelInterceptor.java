@@ -4,8 +4,10 @@ import com.seohamin.quiz_live.global.exception.CustomException;
 import com.seohamin.quiz_live.global.exception.constants.ExceptionCode;
 import com.seohamin.quiz_live.global.stomp.auth.JwtStompAuthenticator;
 import com.seohamin.quiz_live.global.stomp.auth.StompSessionContext;
+import com.seohamin.quiz_live.global.stomp.constants.StompConstants;
 import com.seohamin.quiz_live.global.stomp.dto.StompAuthResultDto;
 import com.seohamin.quiz_live.global.stomp.error.StompErrorSender;
+import com.seohamin.quiz_live.global.stomp.subscription.StompSubscriptionValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.Message;
@@ -17,11 +19,14 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * Stomp 통신 과정에서 인증 인가를 처리하는 메서드
  * CONNECT에서만 JWT를 통한 인증 후 세션 인증한다.
  * 이후 과정에서는 JWT를 사용하지 않음.
  * 세션 인증시 JWT와 같은 만료 시간을 설정해서 JWT가 만료 되면 세션도 함께 만료 되게 함
+ * SUBSCRIBE · SEND는 주소별 권한도 검사한다
  */
 @Component
 @RequiredArgsConstructor
@@ -31,6 +36,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private final JwtStompAuthenticator jwtStompAuthenticator;
     private final StompSessionContext stompSessionContext;
     private final StompErrorSender stompErrorSender;
+    private final List<StompSubscriptionValidator> subscriptionValidators;
 
     @Override
     public Message<?> preSend(
@@ -80,6 +86,14 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             // 2) 세션 만료 시간 검사 (만료시 CustomException 터짐)
             stompSessionContext.assertNotExpired(accessor);
 
+            // 3) 주소별 권한 검사
+            if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+                assertSubscribable(accessor);
+            }
+            if (StompCommand.SEND.equals(accessor.getCommand())) {
+                assertSendable(accessor);
+            }
+
             return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
         }
         //에러 메세지를 따로 보내기 위함
@@ -92,6 +106,37 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             log.error("STOMP client error: {}", ex.getMessage(), ex);
             sendError(accessor, ExceptionCode.INTERNAL_SERVER_ERROR);
             return null;
+        }
+    }
+
+    /**
+     * 구독 권한 검사
+     * 개인 에러 큐 외에는 담당 Validator가 있는 주소만 구독 가능 (예: 라이브 방은 수업 멤버만)
+     */
+    private void assertSubscribable(final StompHeaderAccessor accessor) {
+        final String destination = accessor.getDestination();
+        if (destination == null) {
+            throw new CustomException(ExceptionCode.INVALID_REQUEST);
+        }
+        if (StompConstants.DEST_USER_ERROR_QUEUE.equals(destination)) {
+            return;
+        }
+
+        final StompSubscriptionValidator validator = subscriptionValidators.stream()
+                .filter(v -> v.supports(destination))
+                .findFirst()
+                .orElseThrow(() -> new CustomException(ExceptionCode.FORBIDDEN));
+        validator.validate(destination, accessor.getUser().getName());
+    }
+
+    /**
+     * 전송 권한 검사
+     * 클라이언트는 /app/** 로만 보낼 수 있다 (/topic 등 브로커로 직접 보내서 방 이벤트를 위조하지 못하게)
+     */
+    private void assertSendable(final StompHeaderAccessor accessor) {
+        final String destination = accessor.getDestination();
+        if (destination == null || !destination.startsWith(StompConstants.APP_DESTINATION_PREFIX)) {
+            throw new CustomException(ExceptionCode.FORBIDDEN);
         }
     }
 

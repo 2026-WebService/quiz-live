@@ -81,15 +81,15 @@
 | Q3 | GET | `/questions/{questionId}` | 교수 | 문제 상세 | ✅ |
 | Q4 | PUT | `/questions/{questionId}` | 교수 | 문제 수정 | ✅ |
 | Q5 | DELETE | `/questions/{questionId}` | 교수 | 문제 삭제 | ✅ |
-| L1 | POST | `/courses/{courseId}/live-sessions` | 교수 | 라이브 방 생성 | ⏳ |
-| L2 | GET | `/courses/{courseId}/live-sessions` | 멤버 | 라이브 방 목록 (`?status=`) | ⏳ |
-| L3 | GET | `/live-sessions/{sessionId}` | 멤버 | 현재 상태 스냅샷 | ⏳ |
-| L4 | POST | `/live-sessions/{sessionId}/start` | 교수 | 수업 시작 | ⏳ |
-| L5 | POST | `/live-sessions/{sessionId}/playback` | 교수 | 재생 제어 | ⏳ |
-| L6 | POST | `/live-sessions/{sessionId}/quizzes` | 교수 | 퀴즈 출제 | ⏳ |
-| L7 | POST | `/live-quizzes/{liveQuizId}/close` | 교수 | 퀴즈 조기 마감 | ⏳ |
-| L8 | POST | `/live-sessions/{sessionId}/end` | 교수 | 수업 종료 | ⏳ |
-| T1 | GET | `/time` | 공개 | 서버 시각 | ⏳ |
+| L1 | POST | `/courses/{courseId}/live-sessions` | 교수 | 라이브 방 생성 | ✅ |
+| L2 | GET | `/courses/{courseId}/live-sessions` | 멤버 | 라이브 방 목록 (`?status=`) | ✅ |
+| L3 | GET | `/live-sessions/{sessionId}` | 멤버 | 현재 상태 스냅샷 | ✅ |
+| L4 | POST | `/live-sessions/{sessionId}/start` | 교수 | 수업 시작 | ✅ |
+| L5 | POST | `/live-sessions/{sessionId}/playback` | 교수 | 재생 제어 | ✅ |
+| L6 | POST | `/live-sessions/{sessionId}/quizzes` | 교수 | 퀴즈 출제 | ✅ |
+| L7 | POST | `/live-quizzes/{liveQuizId}/close` | 교수 | 퀴즈 조기 마감 | ✅ |
+| L8 | POST | `/live-sessions/{sessionId}/end` | 교수 | 수업 종료 | ✅ |
+| T1 | GET | `/time` | 공개 | 서버 시각 | ✅ |
 | S1 | POST | `/live-quizzes/{liveQuizId}/submissions` | 학생 | 답안 제출 | ⏳ |
 | S2 | GET | `/submissions/{submissionId}/result` | 본인 | 코드 채점 결과 (폴링) | ⏳ |
 | S3 | GET | `/submissions/{submissionId}` | 본인·교수 | 제출 상세 | ⏳ |
@@ -112,6 +112,7 @@
   "title": "스택의 특징",
   "content": "스택에 대한 설명으로 옳은 것은?",
   "timeLimitSec": 60,
+  "triggerSec": 754,
   "choices": ["FIFO 구조", "임의 접근 가능", "LIFO 구조", "정렬 상태 유지"],
   "answerIndex": 2
 }
@@ -145,27 +146,79 @@
 
 - 응답: 요청 내용 + `questionId`, `videoId`, `createdAt` (201)
 - Q4 수정은 `type`을 받지 않는다 (유형 변경 불가)
+- `triggerSec`(선택, 0 이상 정수): 라이브 방에서 영상의 이 위치(초)에 서버가 자동 출제한다. 없으면 자동 출제 안 함 (L6으로 직접 출제는 가능). 영상 길이를 알면 그보다 작아야 한다 (`INVALID_QUESTION_OPTION`). Q4에서 빼고 보내면 자동 출제가 해제된다
 - 학생에게는 정답(`answerIndex`)과 비공개 테스트케이스를 뺀 형식으로 보낸다
+
+### 라이브 방 생성 (L1)
+
+```json
+{ "videoId": 3, "scheduledStartAt": "2026-12-08T01:00:00Z" }
+```
+
+- `scheduledStartAt`(선택): 예약 시작 시각. 그 시각에 서버가 수업을 시작한다 (`SESSION_STARTED`). 현재보다 미래여야 한다 (`INVALID_REQUEST`)
+- 예약했어도 교수가 L4로 먼저 시작할 수 있고, 시작 전에 L8로 취소(종료)할 수 있다
+- L1 · L2 응답과 L3 스냅샷에 `scheduledStartAt`이 포함된다 (대기 화면 카운트다운용, 예약 안 했으면 `null`)
 
 ## WebSocket (STOMP)
 
 - 연결: `/ws` (SockJS + STOMP), CONNECT 프레임에서 JWT 인증
 - 교수의 제어 명령(시작, 재생, 출제, 마감, 종료)은 REST로 보내고, 서버가 상태를 바꾼 뒤 이벤트로 알린다
+- 예약 시작(L1 `scheduledStartAt`) 또는 수업 시작(L4) 뒤에는 서버가 자동으로 진행하므로 교수가 아무것도 하지 않아도 된다 (아래 "자동 진행")
 
 | Destination | 방향 | 설명 |
 | --- | --- | --- |
-| `/topic/live-sessions/{sessionId}` | 구독 | 방 상태, 재생, 퀴즈 이벤트 |
-| `/topic/live-sessions/{sessionId}/chat` | 구독 | 채팅 메시지 |
+| `/topic/live-sessions.{sessionId}` | 구독 | 방 상태, 재생, 퀴즈 이벤트 |
+| `/topic/live-sessions.{sessionId}.chat` | 구독 | 채팅 메시지 |
 | `/app/live-sessions/{sessionId}/chat` | 전송 | 채팅 보내기 (500자 이하) |
 | `/user/queue/errors` | 구독 | 내가 보낸 요청의 에러 |
 
-| 이벤트 | 발생 시점 |
-| --- | --- |
-| `SESSION_STARTED` | L4 수업 시작 |
-| `PLAYBACK` | L5 재생 제어 |
-| `QUIZ_OPENED` | L6 퀴즈 출제 |
-| `QUIZ_CLOSED` | 제한 시간 종료, L7, L8 |
-| `SESSION_ENDED` | L8 수업 종료 |
+- 구독 주소는 `/` 대신 `.`으로 구분한다. RabbitMQ STOMP는 `/topic/` 뒤에 `/`가 더 있으면 `Invalid destination`으로 거부한다
+- 방 이벤트 · 채팅 구독은 해당 수업의 멤버만 가능. 아니면 `/user/queue/errors`로 `FORBIDDEN`(방이 없으면 `NOT_FOUND`)이 오고 구독되지 않는다
+- 와일드카드(`*`, `#`) 구독, 위 표에 없는 주소 구독, `/app/**` 외의 주소로 SEND는 `FORBIDDEN`
+
+### 방 이벤트
+
+모든 이벤트는 같은 형식으로 감싼다. `status`는 이벤트가 반영된 뒤의 방 상태
+
+```json
+{
+  "type": "PLAYBACK",
+  "sessionId": 12,
+  "status": "PLAYING",
+  "serverTime": "2026-11-24T07:20:00.000Z",
+  "payload": { "playing": true, "positionSec": 600.0, "positionUpdatedAt": "2026-11-24T07:20:00.000Z" }
+}
+```
+
+| 이벤트 | 발생 시점 | payload |
+| --- | --- | --- |
+| `SESSION_STARTED` | L4 수업 시작, 예약 시작 시각 도달 | `startedAt`, `playback` |
+| `PLAYBACK` | L5 재생 제어, 퀴즈 마감 뒤 자동 재생 | `playing`, `positionSec`, `positionUpdatedAt` |
+| `QUIZ_OPENED` | L6 퀴즈 출제, 출제 위치 도달 | `liveQuizId`, `question`(학생용 문제 형식), `deadlineAt`, `playback` |
+| `QUIZ_CLOSED` | 제한 시간 종료, L7, L8 | `liveQuizId`, `closedAt`, `reason`(`TIMEOUT` / `MANUAL`) |
+| `SESSION_ENDED` | L8 수업 종료, 영상 끝 도달 | `endedAt` |
+
+- L8로 진행 중인 퀴즈가 함께 마감되면 `QUIZ_CLOSED`(`reason: MANUAL`) → `SESSION_ENDED` 순으로 오고, 둘 다 `status`는 `ENDED`
+- 자동 이벤트도 형식은 같다. 클라이언트는 누가 일으켰는지 구분하지 않고 이벤트대로 화면을 맞추면 된다
+- 재생 위치: `playing`이면 현재 위치 = `positionSec` + (서버 현재 시각 − `positionUpdatedAt`). 서버 현재 시각 = 내 시각 + offset (T1)
+
+### 자동 진행
+
+방을 만들 때 `scheduledStartAt`을 넣으면 그 시각에 시작하고, 시작되면 서버가 영상 시간에 맞춰 아래를 반복한다. 교수는 아무것도 하지 않아도 된다
+
+1. 재생 중 영상이 다음 문제의 `triggerSec`에 도달하면 그 위치에서 멈추고 출제 (`QUIZ_OPENED`, `playback.positionSec` = `triggerSec`)
+2. `deadlineAt`에 마감 (`QUIZ_CLOSED`, `reason: TIMEOUT`)
+3. 3초 뒤(`live.quiz-resume-delay-sec`) 멈춘 위치부터 이어서 재생 (`PLAYBACK`)
+4. 출제할 문제가 더 없으면 영상 끝(영상 길이)에서 수업 종료 (`SESSION_ENDED`)
+
+- 같은 위치에 문제가 여러 개면 문제 ID 순으로 하나씩 출제한다
+- 한 방에서 이미 출제된 문제는 다시 자동 출제하지 않는다 (L6으로 직접 낸 문제 포함)
+- 교수가 직접 제어하면 그 상태를 기준으로 이어간다
+  - L5 PAUSE: 자동 진행 멈춤, PLAY하면 다시 진행
+  - L5 SEEK으로 건너뛴 위치의 문제는 출제하지 않는다
+  - L7 조기 마감 뒤에도 3초 뒤 이어서 재생. 마감 뒤 교수가 SEEK · PAUSE 하면 자동 재생하지 않고 교수의 PLAY를 기다린다
+- 영상 길이를 모르면(영상 변환에서 아직 기록 안 함) 자동 종료하지 않으므로 L8로 끝낸다
+- 서버가 재시작되면 진행 중인 방을 다시 예약한다 (시각이 이미 지났으면 바로 처리)
 
 ## 폴링
 

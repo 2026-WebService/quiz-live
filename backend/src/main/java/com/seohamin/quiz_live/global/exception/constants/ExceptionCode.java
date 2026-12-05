@@ -18,6 +18,8 @@ public enum ExceptionCode {
     VIDEO_NOT_READY(HttpStatus.CONFLICT, "변환이 완료되지 않은 영상입니다."),
     ALREADY_JOINED_COURSE(HttpStatus.CONFLICT, "이미 참여한 수업입니다."),
     ROLE_ALREADY_SET(HttpStatus.CONFLICT, "이미 역할을 선택했습니다."),
+    ACTIVE_SESSION_EXISTS(HttpStatus.CONFLICT, "수업에 이미 진행 중인 라이브 방이 있습니다."),
+    INVALID_SESSION_STATE(HttpStatus.CONFLICT, "현재 방 상태에서 할 수 없는 동작입니다."),
 
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
     TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "토큰이 만료되었습니다."),
