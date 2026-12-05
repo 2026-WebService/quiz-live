@@ -30,6 +30,17 @@ public interface LiveSessionRepository extends JpaRepository<LiveSession, Long> 
     // 학생 영상 시청 권한: 이 영상으로 시작된(진행 중이거나 끝난) 라이브 방이 있는지
     boolean existsByVideoIdAndStatusNot(Long videoId, SessionStatus status);
 
+    // 수업별 진행 중인(종료되지 않은) 방, 수업마다 최대 1개 (수업 목록 · 상세의 activeSessionId)
+    @Query("""
+            select new com.seohamin.quiz_live.domain.live.repository.ActiveSessionRow(s.course.id, s.id)
+            from LiveSession s
+            where s.course.id in :courseIds and s.status <> :ended
+            """)
+    List<ActiveSessionRow> findActiveSessions(
+            @Param("courseIds") Collection<Long> courseIds,
+            @Param("ended") SessionStatus ended
+    );
+
     boolean existsByCourseIdAndStatusNot(Long courseId, SessionStatus status);
 
     @EntityGraph(attributePaths = "video")

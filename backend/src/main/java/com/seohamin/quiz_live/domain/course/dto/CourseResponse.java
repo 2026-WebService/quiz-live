@@ -11,9 +11,13 @@ public record CourseResponse(
         Long professorId,
         String professorName,
         String joinCode,
+        Long activeSessionId,
         Instant createdAt
 ) {
-    public static CourseResponse from(final Course course) {
+    /**
+     * @param activeSessionId 진행 중인(종료되지 않은) 라이브 방 ID, 없으면 null
+     */
+    public static CourseResponse from(final Course course, final Long activeSessionId) {
         return new CourseResponse(
                 course.getId(),
                 course.getTitle(),
@@ -21,6 +25,7 @@ public record CourseResponse(
                 course.getProfessor().getId(),
                 course.getProfessor().getName(),
                 course.getJoinCode(),
+                activeSessionId,
                 course.getCreatedAt()
         );
     }

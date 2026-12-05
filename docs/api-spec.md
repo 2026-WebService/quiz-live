@@ -160,6 +160,10 @@
 - `triggerSec`(선택, 0 이상 정수): 라이브 방에서 영상의 이 위치(초)에 서버가 자동 출제한다. 없으면 자동 출제 안 함 (L6으로 직접 출제는 가능). 영상 길이를 알면 그보다 작아야 한다 (`INVALID_QUESTION_OPTION`). Q4에서 빼고 보내면 자동 출제가 해제된다
 - 학생에게는 정답(`answerIndex`)과 비공개 테스트케이스를 뺀 형식으로 보낸다
 
+### 수업 응답 (C1 ~ C4)
+
+- `activeSessionId`: 수업의 진행 중인(종료되지 않은, 대기 `WAITING` 포함) 라이브 방 ID, 없으면 `null`. 학생은 수업 목록에서 바로 방에 입장한다
+
 ### 영상 API
 
 V1 업로드 `multipart/form-data`: `courseId`(필수, 내가 만든 수업), `file`(영상 파일), `title`(필수, 255자 이하), `description`(선택, 1000자 이하) → `202 { "videoId": 7, "status": "PENDING" }`
