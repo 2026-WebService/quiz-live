@@ -1,5 +1,5 @@
 import { mockCourses, mockLiveSessions, mockQuestions, mockStudentCourseIds, mockVideos } from '../mocks/data'
-import type { ApiError, CourseResponse, LiveSessionSummary, QuestionCreateRequest, QuestionResponse, User, VideoSummary } from '../types'
+import type { ApiError, CourseMemberResponse, CourseResponse, LiveSessionSummary, QuestionCreateRequest, QuestionResponse, User, VideoSummary } from '../types'
 
 // 실제 API(/api/v1/...)와 같은 함수 시그니처로 두고, Backend 연동 시 fetch 구현으로 교체한다.
 const delay = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(structuredClone(value)), 150))
@@ -15,6 +15,28 @@ export async function getMyCourses(user: User): Promise<CourseResponse[]> {
   return delay(user.role === 'PROFESSOR'
     ? courses.filter((c) => c.professorId === user.userId)
     : courses.filter((c) => joined.includes(c.courseId)))
+}
+
+// GET /api/v1/courses/{courseId}
+export function getCourse(user: User, courseId: number): Promise<CourseResponse> {
+  const course = courses.find((item) => item.courseId === courseId)
+  if (!course) return fail('404 NOT_FOUND', 'NOT_FOUND', '수업이 없습니다.')
+  if (course.professorId !== user.userId && !(user.role === 'STUDENT' && joined.includes(courseId))) {
+    return fail('403 FORBIDDEN', 'FORBIDDEN', '이 수업을 볼 권한이 없습니다.')
+  }
+  return delay(course)
+}
+
+// GET /api/v1/courses/{courseId}/members
+export function getCourseMembers(user: User, courseId: number): Promise<CourseMemberResponse[]> {
+  const course = courses.find((item) => item.courseId === courseId)
+  if (!course) return fail('404 NOT_FOUND', 'NOT_FOUND', '수업이 없습니다.')
+  if (user.role !== 'PROFESSOR' || course.professorId !== user.userId) {
+    return fail('403 FORBIDDEN', 'FORBIDDEN', '참여 학생 목록을 볼 권한이 없습니다.')
+  }
+  return delay(joined.includes(courseId)
+    ? [{ studentId: 2, name: '이학생', joinedAt: '2026-09-10T00:00:00Z' }]
+    : [])
 }
 
 export function selectActiveLiveSession(

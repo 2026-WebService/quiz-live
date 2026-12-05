@@ -2,6 +2,7 @@ package com.seohamin.quiz_live.domain.course.service;
 
 import com.seohamin.quiz_live.domain.course.dto.CourseCreateRequest;
 import com.seohamin.quiz_live.domain.course.dto.CourseJoinRequest;
+import com.seohamin.quiz_live.domain.course.dto.CourseMemberResponse;
 import com.seohamin.quiz_live.domain.course.dto.CourseResponse;
 import com.seohamin.quiz_live.domain.course.entity.Course;
 import com.seohamin.quiz_live.domain.course.entity.CourseMember;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.util.Locale;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +37,30 @@ public class CourseService {
     private final CourseRepository courseRepository;
     private final CourseMemberRepository courseMemberRepository;
     private final UserService userService;
+    private final CourseMembershipService courseMembershipService;
+
+    public List<CourseResponse> getMyCourses(final String userIdStr) {
+        final User user = userService.getUserEntity(Long.parseLong(userIdStr));
+        if (user.getRole() == Role.PROFESSOR) {
+            return courseRepository.findByProfessorIdOrderByCreatedAtAscIdAsc(user.getId())
+                    .stream().map(CourseResponse::from).toList();
+        }
+        if (user.getRole() == Role.STUDENT) {
+            return courseMemberRepository.findByStudentIdOrderByJoinedAtAscIdAsc(user.getId())
+                    .stream().map(member -> CourseResponse.from(member.getCourse())).toList();
+        }
+        throw new CustomException(ExceptionCode.FORBIDDEN);
+    }
+
+    public CourseResponse getCourse(final String userIdStr, final Long courseId) {
+        return CourseResponse.from(courseMembershipService.requireMember(courseId, Long.parseLong(userIdStr)));
+    }
+
+    public List<CourseMemberResponse> getCourseMembers(final String userIdStr, final Long courseId) {
+        courseMembershipService.requireProfessor(courseId, Long.parseLong(userIdStr));
+        return courseMemberRepository.findByCourseIdOrderByJoinedAtAscIdAsc(courseId)
+                .stream().map(CourseMemberResponse::from).toList();
+    }
 
     @Transactional
     public CourseResponse createCourse(final String userIdStr, final CourseCreateRequest request) {

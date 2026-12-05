@@ -4,6 +4,7 @@ interface StudentLivePanelProps {
   session: LiveSessionSummary | null
   course: CourseResponse | null
   onEnter: () => void
+  onDetails: () => void
 }
 
 function formatTime(value: string) {
@@ -12,7 +13,7 @@ function formatTime(value: string) {
   }).format(new Date(value))
 }
 
-export default function StudentLivePanel({ session, course, onEnter }: StudentLivePanelProps) {
+export default function StudentLivePanel({ session, course, onEnter, onDetails }: StudentLivePanelProps) {
   if (!session || !course) {
     return (
       <section className="live-panel live-panel-empty" aria-labelledby="live-heading">
@@ -36,6 +37,7 @@ export default function StudentLivePanel({ session, course, onEnter }: StudentLi
       </div>
       <div className="live-action">
         <button type="button" className="primary live-enter" onClick={onEnter}>라이브 방 입장</button>
+        <button type="button" className="link" onClick={onDetails}>진행 중인 수업 상세</button>
         <p>입장 전 연결 상태를 확인합니다.</p>
       </div>
     </section>

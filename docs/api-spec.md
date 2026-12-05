@@ -68,10 +68,10 @@
 | A4 | POST | `/auth/logout` | 로그인 | 로그아웃 | ✅ |
 | A5 | GET | `/users/me` | 로그인 | 내 정보 | ✅ |
 | C1 | POST | `/courses` | 교수 | 수업 생성, 참여 코드 발급 | ✅ |
-| C2 | GET | `/courses` | 로그인 | 내 수업 목록 | ⏳ |
-| C3 | GET | `/courses/{courseId}` | 멤버 | 수업 상세 | ⏳ |
+| C2 | GET | `/courses` | 로그인 | 내 수업 목록 | ✅ |
+| C3 | GET | `/courses/{courseId}` | 멤버 | 수업 상세 | ✅ |
 | C4 | POST | `/courses/join` | 학생 | 참여 코드로 수업 참여 | ✅ |
-| C5 | GET | `/courses/{courseId}/members` | 교수 | 참여 학생 목록 | ⏳ |
+| C5 | GET | `/courses/{courseId}/members` | 교수 | 참여 학생 목록 | ✅ |
 | V1 | POST | `/videos` | 교수 | 영상 업로드 (202) | ✅ |
 | V2 | GET | `/videos?courseId={courseId}` | 교수 | 영상 목록 | ✅ |
 | V3 | GET | `/videos/{videoId}` | 교수 | 영상 상세 | ✅ |
@@ -104,6 +104,12 @@
 | R1 | GET | `/live-sessions/{sessionId}/replay` | 멤버 | 다시보기 정보 | ⏳ |
 | R2 | POST | `/live-quizzes/{liveQuizId}/practice` | 학생 | 다시 풀기 | ⏳ |
 | R3 | GET | `/practice-runs/{practiceRunId}` | 본인 | 다시 풀기 실행 결과 (폴링) | ⏳ |
+
+### 수업 조회 응답
+
+- C2는 교수에게 본인이 개설한 수업, 학생에게 본인이 참여한 수업을 배열로 반환한다. C3는 같은 수업 객체를 반환하며, 교수나 참여 학생만 조회할 수 있다.
+- 수업 객체는 `courseId`, `title`, `description`, `professorId`, `professorName`, `joinCode`, `createdAt`으로 구성된다.
+- C5는 담당 교수에게 `studentId`, `name`, `joinedAt` 배열을 반환한다. 실명이 없으면 닉네임을 `name`으로 반환한다. 다른 사용자는 403, 없는 수업은 404다.
 
 ### 문제 API (핵심 CRUD) 요청 예시
 
