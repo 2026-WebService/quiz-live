@@ -113,6 +113,10 @@ judge:
       time-sec: 3
       memory-mb: 512
 
+submission:
+  # 그림 답안 이미지 저장 폴더
+  storage-path: ./submission-data
+
 replay:
   practice:
     # 다시 풀기 코드 실행 횟수 제한 (사용자당 1분에)

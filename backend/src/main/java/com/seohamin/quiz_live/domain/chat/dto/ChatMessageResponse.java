@@ -24,8 +24,7 @@ public record ChatMessageResponse(
                 message.getId(),
                 message.getSession().getId(),
                 sender.getId(),
-                // 구글 계정에 이름이 없으면 닉네임
-                sender.getName() != null && !sender.getName().isBlank() ? sender.getName() : sender.getNickname(),
+                sender.getDisplayName(),
                 sender.getRole(),
                 message.getContent(),
                 message.getSentAt()

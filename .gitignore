@@ -29,6 +29,7 @@ Agents.md
 /temp/
 /thumbnail/
 video-data/
+submission-data/
 
 /db/
 *.mv.db

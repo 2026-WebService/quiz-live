@@ -6,6 +6,7 @@ import com.seohamin.quiz_live.global.exception.response.ExceptionResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -77,6 +78,17 @@ public class CustomizedResponseEntityExceptionHandler extends ResponseEntityExce
     @Override
     protected ResponseEntity<Object> handleServletRequestBindingException(
             final ServletRequestBindingException ex,
+            final HttpHeaders headers,
+            final HttpStatusCode status,
+            final WebRequest request
+    ) {
+        return toResponse(ExceptionCode.INVALID_REQUEST);
+    }
+
+    // 지원하지 않는 Content-Type (예: 답안 제출은 JSON 또는 multipart만)
+    @Override
+    protected ResponseEntity<Object> handleHttpMediaTypeNotSupported(
+            final HttpMediaTypeNotSupportedException ex,
             final HttpHeaders headers,
             final HttpStatusCode status,
             final WebRequest request

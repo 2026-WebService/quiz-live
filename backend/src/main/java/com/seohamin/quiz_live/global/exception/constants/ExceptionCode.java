@@ -24,6 +24,7 @@ public enum ExceptionCode {
     INVALID_SESSION_STATE(HttpStatus.CONFLICT, "현재 방 상태에서 할 수 없는 동작입니다."),
     VIDEO_IN_USE(HttpStatus.CONFLICT, "라이브 방에 사용된 영상은 삭제할 수 없습니다."),
     QUESTION_ALREADY_USED(HttpStatus.CONFLICT, "라이브 방에서 출제된 문제는 수정·삭제할 수 없습니다."),
+    QUIZ_CLOSED(HttpStatus.CONFLICT, "마감된 퀴즈입니다."),
 
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "업로드할 수 있는 파일 크기를 넘었습니다."),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),

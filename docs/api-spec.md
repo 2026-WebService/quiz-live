@@ -94,14 +94,14 @@
 | L7 | POST | `/live-quizzes/{liveQuizId}/close` | 교수 | 퀴즈 조기 마감 | ✅ |
 | L8 | POST | `/live-sessions/{sessionId}/end` | 교수 | 수업 종료 | ✅ |
 | T1 | GET | `/time` | 공개 | 서버 시각 | ✅ |
-| S1 | POST | `/live-quizzes/{liveQuizId}/submissions` | 학생 | 답안 제출 | ⏳ |
-| S2 | GET | `/submissions/{submissionId}/result` | 본인 | 코드 채점 결과 (폴링) | ⏳ |
-| S3 | GET | `/submissions/{submissionId}` | 본인·교수 | 제출 상세 | ⏳ |
-| S4 | GET | `/live-quizzes/{liveQuizId}/submissions` | 교수 | 학생별 제출 목록 | ⏳ |
-| S5 | GET | `/live-quizzes/{liveQuizId}/results` | 교수 | 결과 집계 | ⏳ |
-| S6 | GET | `/live-quizzes/{liveQuizId}/submissions/me` | 학생 | 내 제출 결과 | ⏳ |
-| S7 | GET | `/submissions/{submissionId}/drawing` | 본인·교수 | 그림 이미지 | ⏳ |
-| S8 | PUT | `/submissions/{submissionId}/review` | 교수 | 그림 점수·코멘트 | ⏳ |
+| S1 | POST | `/live-quizzes/{liveQuizId}/submissions` | 학생 | 답안 제출 | ✅ |
+| S2 | GET | `/submissions/{submissionId}/result` | 본인 | 코드 채점 결과 (폴링) | ✅ |
+| S3 | GET | `/submissions/{submissionId}` | 본인·교수 | 제출 상세 | ✅ |
+| S4 | GET | `/live-quizzes/{liveQuizId}/submissions` | 교수 | 학생별 제출 목록 | ✅ |
+| S5 | GET | `/live-quizzes/{liveQuizId}/results` | 교수 | 결과 집계 | ✅ |
+| S6 | GET | `/live-quizzes/{liveQuizId}/submissions/me` | 학생 | 내 제출 결과 | ✅ |
+| S7 | GET | `/submissions/{submissionId}/drawing` | 본인·교수 | 그림 이미지 | ✅ |
+| S8 | PUT | `/submissions/{submissionId}/review` | 교수 | 그림 점수·코멘트 | ✅ |
 | M1 | GET | `/live-sessions/{sessionId}/chat-messages` | 멤버 | 채팅 기록 | ✅ |
 | R1 | GET | `/live-sessions/{sessionId}/replay` | 멤버 | 다시보기 정보 | ✅ |
 | R2 | POST | `/live-quizzes/{liveQuizId}/practice` | 학생 | 다시 풀기 | ✅ |
@@ -198,6 +198,35 @@ V1 업로드 `multipart/form-data`: `courseId`(필수, 내가 만든 수업), `f
 - `scheduledStartAt`(선택): 예약 시작 시각. 그 시각에 서버가 수업을 시작한다 (`SESSION_STARTED`). 현재보다 미래여야 한다 (`INVALID_REQUEST`)
 - 예약했어도 교수가 L4로 먼저 시작할 수 있고, 시작 전에 L8로 취소(종료)할 수 있다
 - L1 · L2 응답과 L3 스냅샷에 `scheduledStartAt`이 포함된다 (대기 화면 카운트다운용, 예약 안 했으면 `null`)
+
+### 답안 제출 · 결과 (S1 ~ S8)
+
+S1 `POST /live-quizzes/{liveQuizId}/submissions` (학생)
+
+| 유형 | 요청 | 응답 |
+| --- | --- | --- |
+| 객관식 | JSON `{ "choiceIndex": 2 }` | `201 { submissionId, status: DONE, correct, submittedAt }` |
+| 코드 | JSON `{ "language": "PYTHON", "sourceCode": "..." }` | `202 { submissionId, status: PENDING, submittedAt }` → S2 폴링 |
+| 그림 | multipart `image` (PNG, 5MB 이하) | `201 { submissionId, status: DONE, submittedAt }` |
+
+- 마감 전까지 여러 번 제출 가능, 학생의 마지막 제출이 최종. 마감 판단은 서버가 요청을 받은 시각 기준
+- 마감됨: `409 QUIZ_CLOSED`, 허용하지 않은 언어: `UNSUPPORTED_LANGUAGE`, 유형에 맞지 않는 요청 · 보기 범위 초과 · PNG 아님: `INVALID_REQUEST`, 수업 학생이 아님: `FORBIDDEN`
+- 코드 채점은 라이브 우선순위로 처리 (다시 풀기보다 먼저). 서버가 재시작되면 채점이 끝나지 않은 제출을 다시 채점한다
+- 채점기 자체 오류면 `status: DONE`, `verdict: null`, `compileMessage`에 안내 문구 (학생은 다시 제출)
+
+| API | 권한 | 내용 |
+| --- | --- | --- |
+| S2 `GET /submissions/{id}/result` | 본인 | `{ submissionId, status, result }`, `result`는 R3와 같은 형식, DONE 전에는 `null`. 코드 제출만 (그 외 `INVALID_REQUEST`) |
+| S3 `GET /submissions/{id}` | 본인 · 교수 | `{ submissionId, liveQuizId, studentId, studentName, type, status, submittedAt, code \| mcq \| drawing }` (유형에 맞는 것 하나) |
+| S4 `GET /live-quizzes/{id}/submissions` | 교수 | 학생마다 마지막 제출 1건 `[{ submissionId, studentId, studentName, submittedAt, status, correct, verdict, score }]` |
+| S5 `GET /live-quizzes/{id}/results` | 교수 | 학생별 마지막 제출 기준 집계, 마감 전에도 가능 |
+| S6 `GET /live-quizzes/{id}/submissions/me` | 학생 | S3 형식 (내 마지막 제출), 없으면 `404` |
+| S7 `GET /submissions/{id}/drawing` | 본인 · 교수 | `image/png` |
+| S8 `PUT /submissions/{id}/review` | 교수 | `{ score, comment }` → S3의 `drawing` 형식. 그림 제출만, `score`는 0 ~ `maxScore`, 다시 하면 덮어씀 |
+
+- S3 `code`: `{ language, sourceCode, verdict, compileMessage, passedCount, totalCount, testCaseResults }`, 비공개 테스트 케이스의 `actualOutput`은 `null`
+- S3 `mcq`: `{ choiceIndex, correct }`, `drawing`: `{ imageUrl, score, comment, reviewedAt }` (채점 전이면 점수 · 코멘트 `null`)
+- S5 객관식: `correctCount`, `correctRate`, `choiceCounts`(보기별 선택 수) / 코드: `correctCount`(ACCEPTED 수), `correctRate`, `verdictCounts` / 그림: `reviewedCount`, `averageScore`(채점한 것만, 없으면 생략)
 
 ### 다시보기
 
