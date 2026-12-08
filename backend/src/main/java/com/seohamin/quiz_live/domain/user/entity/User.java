@@ -99,4 +99,9 @@ public class User {
     public void updateRefreshToken(final String refreshToken){
         this.refreshToken = refreshToken;
     }
+
+    // 화면에 보여줄 이름 (구글 계정에 이름이 없으면 닉네임)
+    public String getDisplayName() {
+        return name != null && !name.isBlank() ? name : nickname;
+    }
 }

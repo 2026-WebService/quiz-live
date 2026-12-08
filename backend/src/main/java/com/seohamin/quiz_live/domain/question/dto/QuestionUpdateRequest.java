@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
@@ -25,6 +26,21 @@ public record QuestionUpdateRequest(
         Set<@NotNull Language> languages,
         List<@NotNull @Valid QuestionTestCaseRequest> testCases,
         // DRAWING
-        Integer maxScore
+        Integer maxScore,
+        // 라이브 방에서 자동 출제할 영상 위치 (초), 없으면 자동 출제 안 함
+        @PositiveOrZero @Max(86400) Integer triggerSec
 ) {
+    // 자동 출제 위치 없이 만드는 생성자 (기존 호출 코드 호환)
+    public QuestionUpdateRequest(
+            String title,
+            String content,
+            Integer timeLimitSec,
+            List<String> choices,
+            Integer answerIndex,
+            Set<Language> languages,
+            List<QuestionTestCaseRequest> testCases,
+            Integer maxScore
+    ) {
+        this(title, content, timeLimitSec, choices, answerIndex, languages, testCases, maxScore, null);
+    }
 }

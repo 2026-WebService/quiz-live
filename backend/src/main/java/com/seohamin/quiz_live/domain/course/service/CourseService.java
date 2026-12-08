@@ -8,6 +8,9 @@ import com.seohamin.quiz_live.domain.course.entity.Course;
 import com.seohamin.quiz_live.domain.course.entity.CourseMember;
 import com.seohamin.quiz_live.domain.course.repository.CourseMemberRepository;
 import com.seohamin.quiz_live.domain.course.repository.CourseRepository;
+import com.seohamin.quiz_live.domain.live.entity.SessionStatus;
+import com.seohamin.quiz_live.domain.live.repository.ActiveSessionRow;
+import com.seohamin.quiz_live.domain.live.repository.LiveSessionRepository;
 import com.seohamin.quiz_live.domain.user.entity.Role;
 import com.seohamin.quiz_live.domain.user.entity.User;
 import com.seohamin.quiz_live.domain.user.service.UserService;
@@ -21,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -38,22 +43,22 @@ public class CourseService {
     private final CourseMemberRepository courseMemberRepository;
     private final UserService userService;
     private final CourseMembershipService courseMembershipService;
+    private final LiveSessionRepository liveSessionRepository;
 
     public List<CourseResponse> getMyCourses(final String userIdStr) {
         final User user = userService.getUserEntity(Long.parseLong(userIdStr));
         if (user.getRole() == Role.PROFESSOR) {
-            return courseRepository.findByProfessorIdOrderByCreatedAtAscIdAsc(user.getId())
-                    .stream().map(CourseResponse::from).toList();
+            return toResponses(courseRepository.findByProfessorIdOrderByCreatedAtAscIdAsc(user.getId()));
         }
         if (user.getRole() == Role.STUDENT) {
-            return courseMemberRepository.findByStudentIdOrderByJoinedAtAscIdAsc(user.getId())
-                    .stream().map(member -> CourseResponse.from(member.getCourse())).toList();
+            return toResponses(courseMemberRepository.findByStudentIdOrderByJoinedAtAscIdAsc(user.getId())
+                    .stream().map(CourseMember::getCourse).toList());
         }
         throw new CustomException(ExceptionCode.FORBIDDEN);
     }
 
     public CourseResponse getCourse(final String userIdStr, final Long courseId) {
-        return CourseResponse.from(courseMembershipService.requireMember(courseId, Long.parseLong(userIdStr)));
+        return toResponse(courseMembershipService.requireMember(courseId, Long.parseLong(userIdStr)));
     }
 
     public List<CourseMemberResponse> getCourseMembers(final String userIdStr, final Long courseId) {
@@ -77,7 +82,8 @@ public class CourseService {
                 professor,
                 generateJoinCode()
         ));
-        return CourseResponse.from(course);
+        // 새 수업에는 라이브 방이 없다
+        return CourseResponse.from(course, null);
     }
 
     @Transactional
@@ -101,7 +107,26 @@ public class CourseService {
         } catch (DataIntegrityViolationException e) {
             throw new CustomException(ExceptionCode.ALREADY_JOINED_COURSE, e);
         }
-        return CourseResponse.from(course);
+        return toResponse(course);
+    }
+
+    private CourseResponse toResponse(final Course course) {
+        return toResponses(List.of(course)).getFirst();
+    }
+
+    // 진행 중인 라이브 방 ID를 한 번에 조회해서 붙인다 (수업마다 조회하지 않도록)
+    private List<CourseResponse> toResponses(final List<Course> courses) {
+        if (courses.isEmpty()) {
+            return List.of();
+        }
+        final Map<Long, Long> activeSessionIds = liveSessionRepository.findActiveSessions(
+                courses.stream().map(Course::getId).toList(),
+                SessionStatus.ENDED
+        ).stream().collect(Collectors.toMap(ActiveSessionRow::courseId, ActiveSessionRow::sessionId, Math::max));
+
+        return courses.stream()
+                .map(course -> CourseResponse.from(course, activeSessionIds.get(course.getId())))
+                .toList();
     }
 
     private String generateJoinCode() {

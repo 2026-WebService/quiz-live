@@ -56,6 +56,10 @@ public class Question {
     @Column(name = "time_limit_sec", nullable = false)
     private Integer timeLimitSec;
 
+    // 라이브 방에서 자동 출제할 영상 위치 (초), 없으면 교수가 직접 출제할 때만 나온다
+    @Column(name = "trigger_sec")
+    private Integer triggerSec;
+
     @ElementCollection
     @CollectionTable(name = "question_choices", joinColumns = @JoinColumn(name = "question_id"))
     @OrderColumn(name = "choice_order")
@@ -142,6 +146,11 @@ public class Question {
         this.title = title;
         this.content = content;
         this.timeLimitSec = timeLimitSec;
+    }
+
+    // 자동 출제 위치 변경 (null이면 자동 출제 안 함)
+    public void updateTriggerSec(final Integer triggerSec) {
+        this.triggerSec = triggerSec;
     }
 
     public void updateMcq(final List<String> choices, final Integer answerIndex) {
