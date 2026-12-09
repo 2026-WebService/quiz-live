@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { getCourse } from './api/mockApi'
-import { mockUsers } from './mocks/data'
+import { getCourse } from './api/api'
+import { getMe, loginWithGoogle, logout, selectRole } from './api/auth'
+import { getTokens } from './api/client'
+import GoogleLoginButton from './components/GoogleLoginButton'
 import CourseDetailPage from './pages/CourseDetailPage'
 import CourseListPage from './pages/CourseListPage'
 import QuestionManagePage from './pages/QuestionManagePage'
@@ -22,11 +24,11 @@ function CourseRoutePage({ route, user, onBack }: { route: Extract<Route, { cour
 
   useEffect(() => {
     let alive = true
-    getCourse(user, route.courseId)
+    getCourse(route.courseId)
       .then((found) => { if (alive) { setCourse(found); setError(null) } })
       .catch((reason: ApiError) => { if (alive) { setCourse(null); setError(reason.message) } })
     return () => { alive = false }
-  }, [route.courseId, user])
+  }, [route.courseId])
 
   if (error) return <div className="page"><button type="button" className="link" onClick={onBack}>← 내 수업</button><p className="notice error" role="alert">{error}</p></div>
   if (!course) return <div className="page" role="status">수업을 불러오는 중입니다.</div>
@@ -38,40 +40,79 @@ function CourseRoutePage({ route, user, onBack }: { route: Extract<Route, { cour
 }
 
 export default function App() {
-  const initialRole = new URLSearchParams(window.location.search).get('role') === 'STUDENT' ? 'STUDENT' : 'PROFESSOR'
-  const [role, setRole] = useState<Role>(initialRole)
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(() => Boolean(getTokens()))
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [route, setRoute] = useState<Route>(parseRoute)
-  const user = mockUsers[role]
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute())
+    const onAuth = () => { if (!getTokens()) setUser(null) }
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('quiz-live:auth-changed', onAuth)
+    if (getTokens()) {
+      getMe().then(setUser).catch((reason: ApiError) => setError(reason.message)).finally(() => setLoading(false))
+    }
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('quiz-live:auth-changed', onAuth)
+    }
   }, [])
+
+  async function handleGoogle(idToken: string) {
+    setPending(true); setError(null)
+    try {
+      await loginWithGoogle(idToken)
+      setUser(await getMe())
+    } catch (reason) {
+      setError((reason as ApiError).message || '로그인에 실패했습니다.')
+    } finally { setPending(false) }
+  }
+
+  async function handleRole(role: Role) {
+    setPending(true); setError(null)
+    try {
+      await selectRole(role)
+      setUser(await getMe())
+    } catch (reason) {
+      setError((reason as ApiError).message || '역할을 선택하지 못했습니다.')
+    } finally { setPending(false) }
+  }
+
+  async function handleLogout() {
+    try { await logout() } catch { /* 로컬 세션은 logout()에서 항상 정리한다. */ }
+    setUser(null)
+    window.location.hash = '#/courses'
+  }
 
   const openCourse = (course: CourseResponse) => { window.location.hash = `#/courses/${course.courseId}` }
   const openQuestions = (course: CourseResponse) => { window.location.hash = `#/courses/${course.courseId}/questions` }
   const goHome = () => { window.location.hash = '#/courses' }
 
-  return (
-    <>
-      <header className="topbar">
-        <span className="logo">Quiz<b>Live</b></span>
-        <div className="role-switch" role="group" aria-label="화면 역할 미리보기">
-          {(['PROFESSOR', 'STUDENT'] as const).map((r) => (
-            <button key={r} className={role === r ? 'active' : ''} onClick={() => { setRole(r); goHome() }}>
-              {r === 'PROFESSOR' ? '교수' : '학생'}
-            </button>
-          ))}
-        </div>
-        <span className="preview-label">개발 미리보기</span>
-        <span className="user">{user.name} 님</span>
-      </header>
-      <main>
-        {route.page === 'courses'
-          ? <CourseListPage key={role} user={user} onOpenCourse={openCourse} onOpenQuestions={openQuestions} />
-          : <CourseRoutePage key={`${role}-${route.courseId}`} route={route} user={user} onBack={goHome} />}
-      </main>
-    </>
-  )
+  if (loading) return <main className="page" role="status">로그인 상태를 확인하는 중입니다.</main>
+  if (!user) return <main className="page auth-page"><section className="panel auth-panel">
+    <h1>로그인</h1><p>Google 계정으로 로그인해 수업에 참여하세요.</p>
+    <GoogleLoginButton onCredential={handleGoogle} disabled={pending} />
+    {error && <p className="notice error" role="alert">{error}</p>}
+  </section></main>
+  if (user.role === 'NOT_REGISTERED') return <main className="page auth-page"><section className="panel auth-panel">
+    <h1>역할 선택</h1><p>사용할 역할을 선택하세요.</p>
+    <div className="card-actions"><button disabled={pending} onClick={() => handleRole('PROFESSOR')}>교수</button><button disabled={pending} onClick={() => handleRole('STUDENT')}>학생</button></div>
+    {error && <p className="notice error" role="alert">{error}</p>}
+  </section></main>
+  if (user.role === 'ADMIN') return <main className="page"><p>관리자 화면은 준비되지 않았습니다.</p><button onClick={handleLogout}>로그아웃</button></main>
+
+  return <>
+    <header className="topbar">
+      <span className="logo">Quiz<b>Live</b></span>
+      <span className="user">{user.name || user.email} 님</span>
+      <button type="button" className="topbar-logout" onClick={handleLogout}>로그아웃</button>
+    </header>
+    <main>
+      {route.page === 'courses'
+        ? <CourseListPage user={user} onOpenCourse={openCourse} onOpenQuestions={openQuestions} />
+        : <CourseRoutePage key={route.courseId} route={route} user={user} onBack={goHome} />}
+    </main>
+  </>
 }

@@ -28,17 +28,17 @@ export default function StudentLivePanel({ session, course, onEnter, onDetails }
   return (
     <section className="live-panel" aria-labelledby="live-course-title">
       <div className="live-time-rail" aria-hidden="true">
-        <span>{formatTime(session.startsAt)}</span><i /><span>{formatTime(session.endsAt)}</span>
+        <span>{session.startedAt ? formatTime(session.startedAt) : '대기'}</span><i /><span>{session.endedAt ? formatTime(session.endedAt) : '진행 중'}</span>
       </div>
       <div className="live-copy">
-        <p className="live-state"><span aria-hidden="true" /> LIVE · 지금 진행 중</p>
+        <p className="live-state"><span aria-hidden="true" /> {session.status === 'WAITING' ? '시작 대기' : 'LIVE · 지금 진행 중'}</p>
         <h2 id="live-course-title">{course.title}</h2>
-        <p className="live-meta">{course.professorName} 교수 · {formatTime(session.startsAt)}–{formatTime(session.endsAt)}</p>
+        <p className="live-meta">{course.professorName} 교수 · {session.videoTitle}</p>
       </div>
       <div className="live-action">
-        <button type="button" className="primary live-enter" onClick={onEnter}>라이브 방 입장</button>
+        <button type="button" className="primary live-enter" onClick={onEnter}>라이브 상태 확인</button>
         <button type="button" className="link" onClick={onDetails}>진행 중인 수업 상세</button>
-        <p>입장 전 연결 상태를 확인합니다.</p>
+        <p>서버에서 현재 수업 상태를 확인합니다.</p>
       </div>
     </section>
   )

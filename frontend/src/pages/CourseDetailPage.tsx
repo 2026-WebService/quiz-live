@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getCourseMembers } from '../api/mockApi'
+import { getCourseMembers } from '../api/api'
 import type { ApiError, CourseMemberResponse, CourseResponse, User } from '../types'
 
 interface Props {
@@ -18,12 +18,12 @@ export default function CourseDetailPage({ course, user, onBack, onManageQuestio
   useEffect(() => {
     if (!isProfessor) return
     let alive = true
-    getCourseMembers(user, course.courseId)
+    getCourseMembers(course.courseId)
       .then((list) => { if (alive) setMembers(list) })
       .catch((reason: ApiError) => { if (alive) setError(reason.message) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [course.courseId, isProfessor, user])
+  }, [course.courseId, isProfessor])
 
   return (
     <div className="page course-detail">

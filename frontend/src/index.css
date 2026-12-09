@@ -52,6 +52,17 @@ h3 { margin: 0; font-size: 1rem; line-height: 1.35; }
 .role-switch button.active { color: var(--campus-navy); background: #fff; }
 .preview-label { display: none; color: #aebfcd; font-size: .75rem; }
 .user { flex: 0 0 auto; font-size: .88rem; font-weight: 650; white-space: nowrap; }
+.topbar .user { margin-left: auto; }
+.topbar-logout { min-height: 36px; color: #fff; background: transparent; border-color: #547088; }
+.auth-page { display: grid; place-items: center; min-height: 70vh; }
+.auth-panel { width: min(100%, 430px); display: grid; gap: 16px; }
+.auth-panel p { margin: 0; }
+.code-editor { display: grid; gap: 12px; }
+.code-editor fieldset { display: flex; flex-wrap: wrap; gap: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.code-editor label { display: grid; gap: 5px; }
+.code-editor fieldset label, .test-case-editor label:has(input[type='checkbox']) { display: flex; align-items: center; }
+.code-editor input[type='checkbox'] { min-height: auto; }
+.test-case-editor { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 
 main { max-width: 1180px; margin: 0 auto; padding: 18px 16px 48px; }
 .page-head { margin-bottom: 16px; }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createCourse, getActiveLiveSession, getMyCourses, joinCourse } from '../api/mockApi'
+import { createCourse, getActiveLiveSession, getLiveSession, getMyCourses, joinCourse } from '../api/api'
 import CourseJoinPanel from '../components/CourseJoinPanel'
 import StudentCourseList from '../components/StudentCourseList'
 import StudentLivePanel from '../components/StudentLivePanel'
@@ -21,18 +21,20 @@ export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const isProfessor = user.role === 'PROFESSOR'
 
   useEffect(() => {
     let alive = true
-    const request = isProfessor
-      ? Promise.all([getMyCourses(user), Promise.resolve(null)])
-      : Promise.all([getMyCourses(user), getActiveLiveSession(user)])
-    request.then(([list, session]) => {
-      if (alive) { setCourses(list); setLiveSession(session); setLoading(false) }
-    })
+    getMyCourses().then(async (list) => {
+      if (!alive) return
+      setCourses(list)
+      if (!isProfessor) setLiveSession(await getActiveLiveSession(list))
+    }).catch((reason: ApiError) => {
+      if (alive) setLoadError(reason.message)
+    }).finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [isProfessor, user])
+  }, [isProfessor, user.userId])
 
   async function handleJoin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -40,7 +42,7 @@ export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: 
     setPending(true)
     setMessage(null)
     try {
-      const course = await joinCourse(user, joinCode)
+      const course = await joinCourse(joinCode)
       setCourses((previous) => previous.some(({ courseId }) => courseId === course.courseId) ? previous : [...previous, course])
       setJoinCode('')
       setMessage({ kind: 'ok', text: `'${course.title}' 수업에 참여했습니다.` })
@@ -55,7 +57,7 @@ export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     try {
-      const course = await createCourse(user, title, description)
+      const course = await createCourse(title, description)
       setCourses((previous) => [...previous, course])
       setTitle(''); setDescription('')
       setMessage({ kind: 'ok', text: `수업을 만들었습니다. 참여 코드: ${course.joinCode}` })
@@ -71,6 +73,18 @@ export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: 
         <div className="loading-panel"><span /><span /><span /></div>
       </div>
     )
+  }
+
+  if (loadError) return <div className="page"><p className="notice error" role="alert">{loadError}</p><button type="button" onClick={() => window.location.reload()}>다시 시도</button></div>
+
+  async function handleEnter() {
+    if (!liveSession) return
+    try {
+      const snapshot = await getLiveSession(liveSession.sessionId)
+      setMessage({ kind: 'ok', text: `라이브 방 상태: ${snapshot.status} · 서버 시각 ${new Date(snapshot.serverTime).toLocaleTimeString('ko-KR')}` })
+    } catch (reason) {
+      setMessage({ kind: 'error', text: (reason as ApiError).message })
+    }
   }
 
   if (isProfessor) {
@@ -114,7 +128,7 @@ export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: 
           ) : (
             <>
               <StudentLivePanel session={liveSession} course={activeCourse}
-                onEnter={() => setMessage({ kind: 'error', text: '백엔드 라이브 방이 아직 연결되지 않았습니다. 연결 완료 후 이 버튼에서 바로 입장할 수 있습니다.' })}
+                onEnter={handleEnter}
                 onDetails={() => { if (activeCourse) onOpenCourse(activeCourse) }} />
               <StudentCourseList courses={courses} activeCourseId={liveSession?.courseId} onOpenCourse={onOpenCourse} />
             </>
