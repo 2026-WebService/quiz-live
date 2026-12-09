@@ -1,14 +1,15 @@
-// Backend DTO(CourseResponse, QuestionResponse 등)와 같은 모양으로 맞춘 타입
 export type Role = 'STUDENT' | 'PROFESSOR'
 export type QuestionType = 'MCQ' | 'CODE' | 'DRAWING'
 export type Language = 'PYTHON' | 'C' | 'JAVA'
 export type VideoStatus = 'PENDING' | 'TRANSCODING' | 'READY' | 'FAILED'
-export type LiveSessionStatus = 'LIVE' | 'UPCOMING'
+export type SessionStatus = 'WAITING' | 'PLAYING' | 'QUIZ_OPEN' | 'QUIZ_CLOSED' | 'ENDED'
 
 export interface User {
   userId: number
-  name: string
-  role: Role
+  email: string
+  name: string | null
+  profileImageUrl: string | null
+  role: Role | 'NOT_REGISTERED' | 'ADMIN'
 }
 
 export interface CourseResponse {
@@ -16,8 +17,9 @@ export interface CourseResponse {
   title: string
   description: string | null
   professorId: number
-  professorName: string
+  professorName: string | null
   joinCode: string
+  activeSessionId: number | null
   createdAt: string
 }
 
@@ -29,26 +31,38 @@ export interface CourseMemberResponse {
 
 export interface VideoSummary {
   videoId: number
-  courseId: number
   title: string
   status: VideoStatus
-  durationSec: number
+  durationSec: number | null
+  createdAt: string
 }
 
 export interface LiveSessionSummary {
-  liveSessionId: number
+  sessionId: number
   courseId: number
-  startsAt: string
-  endsAt: string
-  status: LiveSessionStatus
+  videoId: number
+  videoTitle: string
+  status: SessionStatus
+  createdAt: string
+  scheduledStartAt: string | null
+  startedAt: string | null
+  endedAt: string | null
 }
 
-export interface TestCase {
-  input: string
-  expectedOutput: string
-  sample: boolean
+export interface Playback { playing: boolean; positionSec: number; positionUpdatedAt: string | null }
+export interface LiveSessionSnapshot {
+  sessionId: number
+  courseId: number
+  videoId: number
+  hlsUrl: string | null
+  status: SessionStatus
+  scheduledStartAt: string | null
+  playback: Playback | null
+  currentQuiz: { liveQuizId: number; question: unknown; deadlineAt: string; mySubmissionId: number | null } | null
+  serverTime: string
 }
 
+export interface TestCase { input: string; expectedOutput: string; sample: boolean }
 export interface QuestionResponse {
   questionId: number
   videoId: number
@@ -56,6 +70,7 @@ export interface QuestionResponse {
   title: string
   content: string
   timeLimitSec: number
+  triggerSec?: number
   choices?: string[]
   answerIndex?: number
   languages?: Language[]
@@ -63,11 +78,6 @@ export interface QuestionResponse {
   maxScore?: number
   createdAt: string
 }
-
 export type QuestionCreateRequest = Omit<QuestionResponse, 'questionId' | 'videoId' | 'createdAt'>
 
-export interface ApiError {
-  httpStatus: string
-  code: string
-  message: string
-}
+export interface ApiError { httpStatus: string; code: string; message: string }

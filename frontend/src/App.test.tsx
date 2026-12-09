@@ -1,41 +1,25 @@
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
+import { setTokens } from './api/client'
 
-it('opens course detail and its participating students from the professor list', async () => {
-  window.location.hash = '#/courses'
-  const user = userEvent.setup()
+beforeEach(() => { sessionStorage.clear(); window.location.hash = '#/courses' })
+afterEach(() => vi.unstubAllGlobals())
+
+it('shows sign in instead of mock professor data without a session', async () => {
   render(<App />)
-
-  await user.click((await screen.findAllByRole('button', { name: '수업 상세' }))[0])
-
-  expect(await screen.findByRole('heading', { name: '웹서비스개발' })).toBeInTheDocument()
-  expect(await screen.findByText('이학생')).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '로그인' })).toBeInTheDocument()
+  expect(screen.queryByText('김교수')).not.toBeInTheDocument()
 })
 
-it('opens a newly created course and its empty member list', async () => {
-  window.location.hash = '#/courses'
-  const user = userEvent.setup()
+it('restores the backend user and shows their real course list', async () => {
+  setTokens({ accessToken: 'access', refreshToken: 'refresh', tokenType: 'Bearer', exprTime: 3600 })
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ userId: 2, email: 'student@example.com', name: '서학생', profileImageUrl: null, role: 'STUDENT' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
   render(<App />)
-
-  await user.type(await screen.findByRole('textbox', { name: '수업 이름' }), '새로 개설한 수업')
-  await user.click(screen.getByRole('button', { name: '만들기' }))
-  const title = await screen.findByRole('heading', { name: '새로 개설한 수업' })
-  await user.click(title.closest('article')!.querySelector('button')!)
-
-  expect(await screen.findByRole('heading', { name: '새로 개설한 수업' })).toBeInTheDocument()
-  expect(await screen.findByText(/아직 참여한 학생이 없습니다/)).toBeInTheDocument()
-})
-
-it('lets a student open the current live course detail', async () => {
-  window.location.hash = '#/courses'
-  const user = userEvent.setup()
-  render(<App />)
-  await user.click(screen.getByRole('button', { name: '학생' }))
-
-  await user.click(await screen.findByRole('button', { name: '진행 중인 수업 상세' }))
-
-  expect(await screen.findByRole('heading', { name: '웹서비스개발' })).toBeInTheDocument()
-  expect(screen.queryByText('참여 학생 1명')).not.toBeInTheDocument()
+  expect(await screen.findByText(/서학생님/)).toBeInTheDocument()
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/users/me', '/api/v1/courses'])
 })

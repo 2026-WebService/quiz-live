@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createQuestion, deleteQuestion, getQuestions, getVideos } from '../api/mockApi'
-import type { ApiError, CourseResponse, QuestionResponse, QuestionType, VideoSummary } from '../types'
+import { createQuestion, deleteQuestion, getQuestions, getVideos } from '../api/api'
+import type { ApiError, CourseResponse, Language, QuestionResponse, QuestionType, TestCase, VideoSummary } from '../types'
 
 const TYPE_LABEL: Record<QuestionType, string> = { MCQ: '객관식', CODE: '코드', DRAWING: '그림' }
 const STATUS_LABEL: Record<VideoSummary['status'], string> = {
   PENDING: '대기', TRANSCODING: '변환 중', READY: '준비됨', FAILED: '실패',
 }
 
-const formatDuration = (sec: number) => `${Math.floor(sec / 60)}분 ${sec % 60}초`
+const formatDuration = (sec: number | null) => sec === null ? '길이 확인 중' : `${Math.floor(sec / 60)}분 ${Math.floor(sec % 60)}초`
 
 interface Props {
   course: CourseResponse
@@ -27,18 +27,28 @@ export default function QuestionManagePage({ course, onBack }: Props) {
   const [choices, setChoices] = useState(['', ''])
   const [answerIndex, setAnswerIndex] = useState(0)
   const [maxScore, setMaxScore] = useState(10)
+  const [languages, setLanguages] = useState<Language[]>(['PYTHON'])
+  const [testCases, setTestCases] = useState<TestCase[]>([{ input: '', expectedOutput: '', sample: true }])
   const [error, setError] = useState<string | null>(null)
+  const selectedVideoId = selected?.videoId
 
   useEffect(() => {
+    let alive = true
     getVideos(course.courseId).then((list) => {
+      if (!alive) return
       setVideos(list)
       setSelected(list.find((v) => v.status === 'READY') ?? list[0] ?? null)
-    })
+    }).catch((reason: ApiError) => { if (alive) setError(reason.message) })
+    return () => { alive = false }
   }, [course.courseId])
 
   useEffect(() => {
-    if (selected) getQuestions(selected.videoId).then(setQuestions)
-  }, [selected])
+    let alive = true
+    if (selectedVideoId) getQuestions(selectedVideoId)
+      .then((list) => { if (alive) { setQuestions(list); setError(null) } })
+      .catch((reason: ApiError) => { if (alive) setError(reason.message) })
+    return () => { alive = false }
+  }, [selectedVideoId])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -46,9 +56,9 @@ export default function QuestionManagePage({ course, onBack }: Props) {
     try {
       const created = await createQuestion(selected.videoId, {
         type, title, content, timeLimitSec,
-        ...(type === 'MCQ' ? { choices: choices.filter((c) => c.trim()), answerIndex } : {}),
+        ...(type === 'MCQ' ? { choices: choices.map((c) => c.trim()), answerIndex } : {}),
         ...(type === 'DRAWING' ? { maxScore } : {}),
-        ...(type === 'CODE' ? { languages: ['PYTHON'], testCases: [{ input: '1 2', expectedOutput: '3', sample: true }] } : {}),
+        ...(type === 'CODE' ? { languages, testCases } : {}),
       })
       setQuestions((prev) => [...prev, created])
       setTitle(''); setContent(''); setChoices(['', '']); setAnswerIndex(0); setError(null)
@@ -59,8 +69,10 @@ export default function QuestionManagePage({ course, onBack }: Props) {
   }
 
   async function handleDelete(questionId: number) {
-    await deleteQuestion(questionId)
-    setQuestions((prev) => prev.filter((q) => q.questionId !== questionId))
+    try {
+      await deleteQuestion(questionId)
+      setQuestions((prev) => prev.filter((q) => q.questionId !== questionId))
+    } catch (reason) { setError((reason as ApiError).message) }
   }
 
   return (
@@ -141,7 +153,19 @@ export default function QuestionManagePage({ course, onBack }: Props) {
             {type === 'DRAWING' && (
               <label>배점<input type="number" min={1} value={maxScore} onChange={(e) => setMaxScore(Number(e.target.value))} /></label>
             )}
-            {type === 'CODE' && <p className="muted">언어·테스트케이스 편집은 Backend 연동과 함께 추가 예정 (Mock에서는 Python, 샘플 1개로 등록)</p>}
+            {type === 'CODE' && <div className="code-editor">
+              <fieldset><legend>허용 언어</legend>{(['PYTHON', 'C', 'JAVA'] as const).map((language) =>
+                <label key={language}><input type="checkbox" checked={languages.includes(language)} onChange={(e) => setLanguages((old) => e.target.checked ? [...old, language] : old.filter((item) => item !== language))} />{language}</label>
+              )}</fieldset>
+              <strong>테스트 케이스</strong>
+              {testCases.map((testCase, index) => <div className="test-case-editor" key={index}>
+                <label>테스트 입력 {index + 1}<textarea value={testCase.input} onChange={(e) => setTestCases((old) => old.map((item, i) => i === index ? { ...item, input: e.target.value } : item))} /></label>
+                <label>기대 출력 {index + 1}<textarea value={testCase.expectedOutput} onChange={(e) => setTestCases((old) => old.map((item, i) => i === index ? { ...item, expectedOutput: e.target.value } : item))} /></label>
+                <label><input type="checkbox" checked={testCase.sample} onChange={(e) => setTestCases((old) => old.map((item, i) => i === index ? { ...item, sample: e.target.checked } : item))} />공개 예제</label>
+                {testCases.length > 1 && <button type="button" onClick={() => setTestCases((old) => old.filter((_, i) => i !== index))}>삭제</button>}
+              </div>)}
+              {testCases.length < 50 && <button type="button" onClick={() => setTestCases((old) => [...old, { input: '', expectedOutput: '', sample: false }])}>+ 테스트 케이스</button>}
+            </div>}
             {error && <p className="notice error">{error}</p>}
             <button type="submit" className="primary" disabled={!selected}>등록</button>
           </form>

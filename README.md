@@ -70,7 +70,9 @@ npm install
 npm run dev
 ```
 
-http://localhost:5173 에서 확인할 수 있습니다. 지금은 Mock Data로 동작합니다.
+http://localhost:5173 에서 확인할 수 있습니다. 프런트는 `/api/v1` 요청을 로컬 백엔드(`localhost:50202`)로 전달합니다. Google 로그인에는 `frontend/.env.local`의 `VITE_GOOGLE_CLIENT_ID`가 필요하며, 백엔드 `google.client-id`와 같은 값을 사용해야 합니다. `client_secret`은 프런트에 넣지 않습니다.
+
+연동 확인: 백엔드 실행 후 `http://localhost:50202/api/v1/time`의 `serverTime` 응답을 확인하고, 프런트에서 Google 로그인 → 역할 선택 → 강의 목록/생성/참여/상세 → 참여 학생 또는 영상·문제 관리를 순서대로 확인합니다. 브라우저 개발자 도구 Network에서 `/api/v1/...` 요청의 상태 코드와 응답을 검사합니다.
 
 ## 담당 기능
 
