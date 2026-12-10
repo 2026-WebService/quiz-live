@@ -457,3 +457,8 @@ button.time-chip:hover:not(:disabled) { color: #fff; background: var(--campus-na
   .vod-quiz { flex-wrap: wrap; }
   .vod-quiz strong { flex-basis: 100%; order: 3; }
 }
+
+/* 시연용 로그인 */
+.demo-login { display: grid; gap: 8px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.demo-login .card-actions { display: flex; gap: 8px; }
+.demo-login .card-actions button { flex: 1; }

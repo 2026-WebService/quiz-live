@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { getCourse } from './api/api'
-import { getMe, loginWithGoogle, logout, selectRole } from './api/auth'
+import { getMe, loginAsDemo, loginWithGoogle, logout, selectRole } from './api/auth'
 import { getTokens } from './api/client'
+import DemoLogin from './components/DemoLogin'
 import GoogleLoginButton from './components/GoogleLoginButton'
 import CourseDetailPage from './pages/CourseDetailPage'
 import CourseListPage from './pages/CourseListPage'
@@ -84,6 +85,16 @@ export default function App() {
     } finally { setPending(false) }
   }
 
+  async function handleDemo(role: 'PROFESSOR' | 'STUDENT') {
+    setPending(true); setError(null)
+    try {
+      await loginAsDemo(role)
+      setUser(await getMe())
+    } catch (reason) {
+      setError((reason as ApiError).message || '시연용 로그인에 실패했습니다.')
+    } finally { setPending(false) }
+  }
+
   async function handleRole(role: Role) {
     setPending(true); setError(null)
     try {
@@ -108,6 +119,7 @@ export default function App() {
   if (!user) return <main className="page auth-page"><section className="panel auth-panel">
     <h1>로그인</h1><p>Google 계정으로 로그인해 수업에 참여하세요.</p>
     <GoogleLoginButton onCredential={handleGoogle} disabled={pending} />
+    <DemoLogin onLogin={handleDemo} disabled={pending} />
     {error && <p className="notice error" role="alert">{error}</p>}
   </section></main>
   if (user.role === 'NOT_REGISTERED') return <main className="page auth-page"><section className="panel auth-panel">
