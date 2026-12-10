@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createQuestion, deleteQuestion, getQuestions, getVideos } from '../api/api'
-import type { ApiError, CourseResponse, Language, QuestionResponse, QuestionType, TestCase, VideoSummary } from '../types'
+import { createQuestion, deleteQuestion, deleteVideo, getQuestions, getVideoStatus, getVideos, updateQuestion, uploadVideo } from '../api/api'
+import type { ApiError, CourseResponse, Language, QuestionResponse, QuestionType, TestCase, VideoStatusResponse, VideoSummary } from '../types'
 
 const TYPE_LABEL: Record<QuestionType, string> = { MCQ: '객관식', CODE: '코드', DRAWING: '그림' }
 const STATUS_LABEL: Record<VideoSummary['status'], string> = {
@@ -17,6 +17,7 @@ interface Props {
 
 export default function QuestionManagePage({ course, onBack }: Props) {
   const [videos, setVideos] = useState<VideoSummary[]>([])
+  const [videoStatuses, setVideoStatuses] = useState<Record<number, VideoStatusResponse>>({})
   const [selected, setSelected] = useState<VideoSummary | null>(null)
   const [questions, setQuestions] = useState<QuestionResponse[]>([])
 
@@ -24,12 +25,18 @@ export default function QuestionManagePage({ course, onBack }: Props) {
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
   const [timeLimitSec, setTimeLimitSec] = useState(60)
+  const [triggerSec, setTriggerSec] = useState('')
+  const [editingId, setEditingId] = useState<number | null>(null)
   const [choices, setChoices] = useState(['', ''])
   const [answerIndex, setAnswerIndex] = useState(0)
   const [maxScore, setMaxScore] = useState(10)
   const [languages, setLanguages] = useState<Language[]>(['PYTHON'])
   const [testCases, setTestCases] = useState<TestCase[]>([{ input: '', expectedOutput: '', sample: true }])
   const [error, setError] = useState<string | null>(null)
+  const [videoFile, setVideoFile] = useState<File | null>(null)
+  const [videoTitle, setVideoTitle] = useState('')
+  const [videoDescription, setVideoDescription] = useState('')
+  const [uploading, setUploading] = useState(false)
   const selectedVideoId = selected?.videoId
 
   useEffect(() => {
@@ -43,6 +50,19 @@ export default function QuestionManagePage({ course, onBack }: Props) {
   }, [course.courseId])
 
   useEffect(() => {
+    if (!videos.some((video) => video.status === 'PENDING' || video.status === 'TRANSCODING')) return
+    const timer = window.setInterval(() => {
+      videos.filter((video) => video.status === 'PENDING' || video.status === 'TRANSCODING')
+        .forEach((video) => { void getVideoStatus(video.videoId).then((status) => setVideoStatuses((previous) => ({ ...previous, [video.videoId]: status }))).catch(() => {}) })
+      getVideos(course.courseId).then((list) => {
+        setVideos(list)
+        setSelected((previous) => list.find((video) => video.videoId === previous?.videoId) ?? list[0] ?? null)
+      }).catch((reason: ApiError) => setError(reason.message))
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [course.courseId, videos])
+
+  useEffect(() => {
     let alive = true
     if (selectedVideoId) getQuestions(selectedVideoId)
       .then((list) => { if (alive) { setQuestions(list); setError(null) } })
@@ -54,14 +74,17 @@ export default function QuestionManagePage({ course, onBack }: Props) {
     e.preventDefault()
     if (!selected) return
     try {
-      const created = await createQuestion(selected.videoId, {
+      const body = {
         type, title, content, timeLimitSec,
+        ...(triggerSec !== '' ? { triggerSec: Number(triggerSec) } : {}),
         ...(type === 'MCQ' ? { choices: choices.map((c) => c.trim()), answerIndex } : {}),
         ...(type === 'DRAWING' ? { maxScore } : {}),
         ...(type === 'CODE' ? { languages, testCases } : {}),
-      })
-      setQuestions((prev) => [...prev, created])
-      setTitle(''); setContent(''); setChoices(['', '']); setAnswerIndex(0); setError(null)
+      }
+      const saved = editingId === null ? await createQuestion(selected.videoId, body)
+        : await updateQuestion(editingId, body)
+      setQuestions((prev) => editingId === null ? [...prev, saved] : prev.map((question) => question.questionId === editingId ? saved : question))
+      setEditingId(null); setTriggerSec(''); setTitle(''); setContent(''); setChoices(['', '']); setAnswerIndex(0); setError(null)
     } catch (err) {
       const apiError = err as ApiError
       setError(`${apiError.httpStatus} ${apiError.code} · ${apiError.message}`)
@@ -72,6 +95,43 @@ export default function QuestionManagePage({ course, onBack }: Props) {
     try {
       await deleteQuestion(questionId)
       setQuestions((prev) => prev.filter((q) => q.questionId !== questionId))
+    } catch (reason) { setError((reason as ApiError).message) }
+  }
+
+  function beginEdit(question: QuestionResponse) {
+    setEditingId(question.questionId); setType(question.type); setTitle(question.title); setContent(question.content)
+    setTimeLimitSec(question.timeLimitSec); setTriggerSec(question.triggerSec === undefined ? '' : String(question.triggerSec))
+    setChoices(question.choices ?? ['', '']); setAnswerIndex(question.answerIndex ?? 0)
+    setMaxScore(question.maxScore ?? 10); setLanguages(question.languages ?? ['PYTHON'])
+    setTestCases(question.testCases ?? [{ input: '', expectedOutput: '', sample: true }])
+  }
+
+  function selectVideo(video: VideoSummary) {
+    setSelected(video)
+    setEditingId(null)
+  }
+
+  async function handleUpload(event: FormEvent) {
+    event.preventDefault()
+    if (!videoFile || !videoTitle.trim() || uploading) return
+    setUploading(true); setError(null)
+    try {
+      const created = await uploadVideo(course.courseId, videoFile, videoTitle.trim(), videoDescription)
+      const list = await getVideos(course.courseId)
+      setVideos(list)
+      setSelected(list.find((video) => video.videoId === created.videoId) ?? list[0] ?? null)
+      setEditingId(null)
+      setVideoFile(null); setVideoTitle(''); setVideoDescription('')
+    } catch (reason) { setError((reason as ApiError).message) }
+    finally { setUploading(false) }
+  }
+
+  async function handleDeleteVideo(videoId: number) {
+    if (!window.confirm('이 영상을 삭제할까요? 등록된 문제도 함께 삭제될 수 있습니다.')) return
+    try {
+      await deleteVideo(videoId)
+      const list = videos.filter((video) => video.videoId !== videoId)
+      setVideos(list); setSelected(list[0] ?? null); setEditingId(null); setQuestions([])
     } catch (reason) { setError((reason as ApiError).message) }
   }
 
@@ -88,14 +148,21 @@ export default function QuestionManagePage({ course, onBack }: Props) {
       <div className="split">
         <aside className="panel video-list">
           <strong>강의 영상</strong>
+          <form className="video-upload-form" onSubmit={handleUpload}>
+            <label>영상 제목<input required value={videoTitle} onChange={(event) => setVideoTitle(event.target.value)} /></label>
+            <label>설명<input value={videoDescription} onChange={(event) => setVideoDescription(event.target.value)} /></label>
+            <label>영상 파일<input required type="file" accept="video/*" onChange={(event) => setVideoFile(event.target.files?.[0] ?? null)} /></label>
+            <button className="primary" disabled={uploading || !videoFile}>{uploading ? '업로드 중…' : '영상 업로드'}</button>
+          </form>
           {videos.map((video) => (
-            <button key={video.videoId}
-              className={`video-item ${selected?.videoId === video.videoId ? 'active' : ''}`}
-              onClick={() => setSelected(video)}>
-              <span>{video.title}</span>
-              <small className="muted">{formatDuration(video.durationSec)}</small>
-              <span className={`badge status-${video.status.toLowerCase()}`}>{STATUS_LABEL[video.status]}</span>
-            </button>
+            <div key={video.videoId} className="video-list-row">
+              <button type="button" className={`video-item ${selected?.videoId === video.videoId ? 'active' : ''}`} onClick={() => selectVideo(video)}>
+                <span>{video.title}</span><small className="muted">{formatDuration(video.durationSec)}</small>
+                <span className={`badge status-${video.status.toLowerCase()}`}>{STATUS_LABEL[video.status]}</span>
+                {videoStatuses[video.videoId] && <small>{videoStatuses[video.videoId].progress}% {videoStatuses[video.videoId].failureReason ?? ''}</small>}
+              </button>
+              <button type="button" className="danger small" onClick={() => handleDeleteVideo(video.videoId)}>삭제</button>
+            </div>
           ))}
         </aside>
 
@@ -109,6 +176,7 @@ export default function QuestionManagePage({ course, onBack }: Props) {
                     <span className={`badge type-${q.type.toLowerCase()}`}>{TYPE_LABEL[q.type]}</span>
                     <b>{i + 1}. {q.title}</b>
                     <span className="muted">제한 {q.timeLimitSec}초</span>
+                    <button className="small" onClick={() => beginEdit(q)}>수정</button>
                     <button className="danger small" onClick={() => handleDelete(q.questionId)}>삭제</button>
                   </div>
                   <p>{q.content}</p>
@@ -125,10 +193,10 @@ export default function QuestionManagePage({ course, onBack }: Props) {
           </div>
 
           <form className="panel question-form" onSubmit={handleSubmit}>
-            <strong>문제 추가</strong>
+            <strong>{editingId === null ? '문제 추가' : '문제 수정'}</strong>
             <div className="row">
               <label>유형
-                <select value={type} onChange={(e) => setType(e.target.value as QuestionType)}>
+                <select value={type} disabled={editingId !== null} onChange={(e) => setType(e.target.value as QuestionType)}>
                   <option value="MCQ">객관식</option>
                   <option value="CODE">코드</option>
                   <option value="DRAWING">그림</option>
@@ -136,6 +204,7 @@ export default function QuestionManagePage({ course, onBack }: Props) {
               </label>
               <label className="grow">제목<input value={title} onChange={(e) => setTitle(e.target.value)} /></label>
               <label>제한 시간(초)<input type="number" min={1} max={3600} value={timeLimitSec} onChange={(e) => setTimeLimitSec(Number(e.target.value))} /></label>
+              <label>영상 위치(초, 선택)<input type="number" min={0} max={86400} value={triggerSec} onChange={(e) => setTriggerSec(e.target.value)} /></label>
             </div>
             <label>내용<textarea rows={2} value={content} onChange={(e) => setContent(e.target.value)} /></label>
             {type === 'MCQ' && (
@@ -167,7 +236,8 @@ export default function QuestionManagePage({ course, onBack }: Props) {
               {testCases.length < 50 && <button type="button" onClick={() => setTestCases((old) => [...old, { input: '', expectedOutput: '', sample: false }])}>+ 테스트 케이스</button>}
             </div>}
             {error && <p className="notice error">{error}</p>}
-            <button type="submit" className="primary" disabled={!selected}>등록</button>
+            {editingId !== null && <button type="button" onClick={() => { setEditingId(null); setTitle(''); setContent('') }}>수정 취소</button>}
+            <button type="submit" className="primary" disabled={!selected}>{editingId === null ? '등록' : '저장'}</button>
           </form>
         </section>
       </div>

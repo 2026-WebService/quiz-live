@@ -6,13 +6,13 @@ import StudentCourseList from '../components/StudentCourseList'
 import StudentLivePanel from '../components/StudentLivePanel'
 import type { ApiError, CourseResponse, LiveSessionSummary, User } from '../types'
 
-interface Props { user: User; onOpenCourse: (course: CourseResponse) => void; onOpenQuestions?: (course: CourseResponse) => void }
+interface Props { user: User; onOpenCourse: (course: CourseResponse) => void; onOpenQuestions?: (course: CourseResponse) => void; onOpenLive?: (courseId: number, sessionId: number) => void }
 
 const today = () => new Intl.DateTimeFormat('ko-KR', {
   month: 'long', day: 'numeric', weekday: 'long',
 }).format(new Date())
 
-export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: Props) {
+export default function CourseListPage({ user, onOpenCourse, onOpenQuestions, onOpenLive }: Props) {
   const [courses, setCourses] = useState<CourseResponse[]>([])
   const [liveSession, setLiveSession] = useState<LiveSessionSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -44,6 +44,9 @@ export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: 
     try {
       const course = await joinCourse(joinCode)
       setCourses((previous) => previous.some(({ courseId }) => courseId === course.courseId) ? previous : [...previous, course])
+      const latest = await getMyCourses()
+      setCourses(latest)
+      if (!isProfessor) setLiveSession(await getActiveLiveSession(latest))
       setJoinCode('')
       setMessage({ kind: 'ok', text: `'${course.title}' 수업에 참여했습니다.` })
     } catch (error) {
@@ -79,12 +82,8 @@ export default function CourseListPage({ user, onOpenCourse, onOpenQuestions }: 
 
   async function handleEnter() {
     if (!liveSession) return
-    try {
-      const snapshot = await getLiveSession(liveSession.sessionId)
-      setMessage({ kind: 'ok', text: `라이브 방 상태: ${snapshot.status} · 서버 시각 ${new Date(snapshot.serverTime).toLocaleTimeString('ko-KR')}` })
-    } catch (reason) {
-      setMessage({ kind: 'error', text: (reason as ApiError).message })
-    }
+    if (onOpenLive) { onOpenLive(liveSession.courseId, liveSession.sessionId); return }
+    try { await getLiveSession(liveSession.sessionId) } catch (reason) { setMessage({ kind: 'error', text: (reason as ApiError).message }) }
   }
 
   if (isProfessor) {

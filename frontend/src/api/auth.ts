@@ -29,7 +29,7 @@ export async function logout(): Promise<void> {
   try {
     if (current) await request<void>('/auth/logout', {
       method: 'POST', body: JSON.stringify({ refreshToken: current.refreshToken }),
-    })
+    }, true, (next) => ({ method: 'POST', body: JSON.stringify({ refreshToken: next.refreshToken }) }))
   } finally {
     clearTokens()
   }

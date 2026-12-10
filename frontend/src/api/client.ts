@@ -7,6 +7,7 @@ export interface Tokens {
 
 const TOKEN_KEY = 'quiz-live:tokens'
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
+export const apiUrl = (path: string) => `${BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
 let refreshPromise: Promise<Tokens> | null = null
 
 export function getTokens(): Tokens | null {
@@ -68,24 +69,24 @@ async function refreshTokens(): Promise<Tokens> {
   return refreshPromise
 }
 
-export async function request<T>(path: string, init: RequestInit = {}, authenticated = true): Promise<T> {
-  async function send(accessToken: string | null) {
-    const headers = Object.fromEntries(new Headers(init.headers).entries())
-    if (init.body && !(init.body instanceof FormData) && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')) {
+export async function request<T>(path: string, init: RequestInit = {}, authenticated = true, retryInit?: (tokens: Tokens) => RequestInit): Promise<T> {
+  async function send(accessToken: string | null, options: RequestInit) {
+    const headers = Object.fromEntries(new Headers(options.headers).entries())
+    if (options.body && !(options.body instanceof FormData) && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')) {
       headers['Content-Type'] = 'application/json'
     }
     if (authenticated && accessToken) headers.Authorization = `Bearer ${accessToken}`
-    return fetch(`${BASE_URL}${path}`, { ...init, headers })
+    return fetch(`${BASE_URL}${path}`, { ...options, headers })
   }
 
   const current = getTokens()
   if (authenticated && !current) throw { httpStatus: '401 UNAUTHORIZED', code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' }
   let response: Response
   try {
-    response = await send(current?.accessToken ?? null)
+    response = await send(current?.accessToken ?? null, init)
     if (authenticated && response.status === 401 && current?.refreshToken) {
       const next = await refreshTokens()
-      response = await send(next.accessToken)
+      response = await send(next.accessToken, retryInit?.(next) ?? init)
       if (response.status === 401) clearTokens()
     }
   } catch (error) {
@@ -93,4 +94,15 @@ export async function request<T>(path: string, init: RequestInit = {}, authentic
     throw { httpStatus: 'NETWORK_ERROR', code: 'NETWORK_ERROR', message: '서버에 연결하지 못했습니다.' }
   }
   return parseResponse<T>(response)
+}
+
+export async function requestBlob(path: string): Promise<Blob> {
+  const send = () => fetch(apiUrl(path), { headers: { Authorization: `Bearer ${getTokens()?.accessToken ?? ''}` } })
+  let response = await send()
+  if (response.status === 401) {
+    await request('/users/me')
+    response = await send()
+  }
+  if (!response.ok) throw apiError(response, await response.json().catch(() => null))
+  return response.blob()
 }

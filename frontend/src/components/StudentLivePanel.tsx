@@ -36,9 +36,9 @@ export default function StudentLivePanel({ session, course, onEnter, onDetails }
         <p className="live-meta">{course.professorName} 교수 · {session.videoTitle}</p>
       </div>
       <div className="live-action">
-        <button type="button" className="primary live-enter" onClick={onEnter}>라이브 상태 확인</button>
+        <button type="button" className="primary live-enter" onClick={onEnter}>라이브 방 입장</button>
         <button type="button" className="link" onClick={onDetails}>진행 중인 수업 상세</button>
-        <p>서버에서 현재 수업 상태를 확인합니다.</p>
+        <p>진행 중인 수업에 참여합니다.</p>
       </div>
     </section>
   )
