@@ -2,34 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createQuestion, deleteQuestion, deleteVideo, getQuestions, getVideo, getVideoStatus, getVideos, updateQuestion, uploadVideo } from '../api/api'
 import HlsPlayer from '../components/HlsPlayer'
+import { formatClock, LANGUAGE_LABEL, parseClock, VIDEO_STATUS_LABEL } from '../format'
 import type { ApiError, CourseResponse, Language, QuestionResponse, QuestionType, TestCase, VideoResponse, VideoStatusResponse, VideoSummary } from '../types'
 
 const TYPE_LABEL: Record<QuestionType, string> = { MCQ: '객관식', CODE: '코드', DRAWING: '그림' }
-const STATUS_LABEL: Record<VideoSummary['status'], string> = {
-  PENDING: '대기', TRANSCODING: '변환 중', READY: '준비됨', FAILED: '실패',
-}
-const LANGUAGE_LABEL: Record<Language, string> = { PYTHON: 'Python', C: 'C', JAVA: 'Java' }
+const STATUS_LABEL = VIDEO_STATUS_LABEL
 const EMPTY_TEST_CASES: TestCase[] = [{ input: '', expectedOutput: '', sample: true }]
-
-const pad = (value: number) => String(value).padStart(2, '0')
-
-/** 초 → "m:ss" 또는 "h:mm:ss" */
-function formatClock(totalSec: number): string {
-  const sec = Math.max(0, Math.floor(totalSec))
-  const hours = Math.floor(sec / 3600)
-  const minutes = Math.floor((sec % 3600) / 60)
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(sec % 60)}` : `${minutes}:${pad(sec % 60)}`
-}
-
-/** "3:25", "1:02:05", "205" → 초. 비어 있으면 undefined, 형식이 틀리면 null */
-function parseClock(text: string): number | null | undefined {
-  const value = text.trim()
-  if (value === '') return undefined
-  if (!/^\d+(:\d{1,2}){0,2}$/.test(value)) return null
-  const parts = value.split(':').map(Number)
-  if (parts.slice(1).some((part) => part >= 60)) return null
-  return parts.reduce((total, part) => total * 60 + part, 0)
-}
 
 const isConverting = (video: VideoSummary) => video.status === 'PENDING' || video.status === 'TRANSCODING'
 const formatSize = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${(bytes / 1024 ** 2).toFixed(1)}MB`
@@ -223,7 +201,7 @@ export default function QuestionManagePage({ course, onBack }: Props) {
     <div className="page">
       <div className="page-head">
         <div>
-          <button className="link" onClick={onBack}>← 내 수업</button>
+          <button className="link" onClick={onBack}>← 수업 상세</button>
           <h1>{course.title} · 문제 관리</h1>
           <p className="muted">영상을 고르고 수업 중 출제할 문제를 미리 등록합니다. 변환이 끝난 영상만 라이브 방에 쓸 수 있습니다.</p>
         </div>
