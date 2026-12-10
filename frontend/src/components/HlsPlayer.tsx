@@ -10,9 +10,10 @@ interface Props {
   controls?: boolean
   onControl?: (action: 'PLAY' | 'PAUSE' | 'SEEK', positionSec: number) => void
   seekTo?: { positionSec: number; key: number }
+  onTimeUpdate?: (positionSec: number) => void
 }
 
-export default function HlsPlayer({ source, playback, serverTime, controls = false, onControl, seekTo }: Props) {
+export default function HlsPlayer({ source, playback, serverTime, controls = false, onControl, seekTo, onTimeUpdate }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const applying = useRef(false)
   const [needsGesture, setNeedsGesture] = useState(false)
@@ -83,7 +84,8 @@ export default function HlsPlayer({ source, playback, serverTime, controls = fal
   return <div className="player-shell"><video ref={videoRef} className="hls-player" controls={controls} playsInline
     onPlay={(event) => { if (!applying.current) onControl?.('PLAY', event.currentTarget.currentTime) }}
     onPause={(event) => { if (!applying.current) onControl?.('PAUSE', event.currentTarget.currentTime) }}
-    onSeeked={(event) => { if (!applying.current) onControl?.('SEEK', event.currentTarget.currentTime) }} />
+    onSeeked={(event) => { if (!applying.current) onControl?.('SEEK', event.currentTarget.currentTime) }}
+    onTimeUpdate={(event) => onTimeUpdate?.(event.currentTarget.currentTime)} />
     {needsGesture && <button className="player-start" onClick={() => { void videoRef.current?.play().then(() => setNeedsGesture(false)) }}>영상 재생</button>}
     {error && <p className="notice error" role="alert">{error}</p>}
   </div>
