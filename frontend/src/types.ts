@@ -36,6 +36,8 @@ export interface VideoSummary {
   durationSec: number | null
   createdAt: string
 }
+export interface VideoStatusResponse { videoId: number; status: VideoStatus; progress: number; failureReason: string | null }
+export interface VideoResponse extends VideoSummary { courseId: number; description: string | null; hlsUrl: string | null; failureReason: string | null; renditions: unknown[] }
 
 export interface LiveSessionSummary {
   sessionId: number
@@ -58,7 +60,7 @@ export interface LiveSessionSnapshot {
   status: SessionStatus
   scheduledStartAt: string | null
   playback: Playback | null
-  currentQuiz: { liveQuizId: number; question: unknown; deadlineAt: string; mySubmissionId: number | null } | null
+  currentQuiz: { liveQuizId: number; question: StudentQuestion | QuestionResponse; deadlineAt: string; mySubmissionId: number | null } | null
   serverTime: string
 }
 
@@ -79,5 +81,25 @@ export interface QuestionResponse {
   createdAt: string
 }
 export type QuestionCreateRequest = Omit<QuestionResponse, 'questionId' | 'videoId' | 'createdAt'>
+
+export interface StudentQuestion {
+  questionId: number; type: QuestionType; title: string; content: string; timeLimitSec: number
+  choices?: string[]; languages?: Language[]; sampleTestCases?: TestCase[]; totalTestCaseCount?: number; maxScore?: number
+}
+export interface SubmissionCreated { submissionId: number; status: 'PENDING' | 'RUNNING' | 'DONE'; correct?: boolean; submittedAt: string }
+export interface JudgeResult { verdict: string; compileMessage: string | null; passedCount: number; totalCount: number; testCaseResults: { index: number; sample: boolean; verdict: string; timeMs: number | null; actualOutput: string | null }[] }
+export interface SubmissionResult { submissionId: number; status: 'PENDING' | 'RUNNING' | 'DONE'; result: JudgeResult | null }
+export interface SubmissionDetail {
+  submissionId: number; liveQuizId: number; studentId: number; studentName: string; type: QuestionType
+  status: string; submittedAt: string
+  code?: { language: Language; sourceCode: string; verdict: string | null; compileMessage: string | null; passedCount: number | null; totalCount: number | null; testCaseResults: JudgeResult['testCaseResults'] | null }
+  mcq?: { choiceIndex: number; correct: boolean }
+  drawing?: { imageUrl: string; score: number | null; comment: string | null; reviewedAt: string | null }
+}
+export interface SubmissionSummary { submissionId: number; studentId: number; studentName: string; submittedAt: string; status: string; correct?: boolean; verdict?: string; score?: number }
+export interface QuizResults { liveQuizId: number; type: QuestionType; closed: boolean; submittedCount: number; correctCount?: number; correctRate?: number; choiceCounts?: number[]; verdictCounts?: Record<string, number>; reviewedCount?: number; averageScore?: number }
+export interface ChatMessage { messageId: number; sessionId: number; senderId: number; senderName: string; senderRole: Role; content: string; sentAt: string }
+export interface ChatMessages { messages: ChatMessage[]; hasNext: boolean }
+export interface Replay { sessionId: number; videoId: number; videoTitle: string; hlsUrl: string; endedAt: string; quizzes: { liveQuizId: number; positionSec: number; question: StudentQuestion }[] }
 
 export interface ApiError { httpStatus: string; code: string; message: string }

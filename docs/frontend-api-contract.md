@@ -118,14 +118,16 @@
 ## 프런트 연동 현황
 
 - [App](../frontend/src/App.tsx)은 Google ID 토큰을 A1에 보내고, A5로 현재 사용자를 읽으며, 미등록 사용자에게 A2 역할 선택을 표시한다. [API 클라이언트](../frontend/src/api/client.ts)는 Bearer 토큰과 A3 재발급을 처리한다.
-- [프런트 타입](../frontend/src/types.ts)은 `activeSessionId`, nullable 영상 길이와 실제 `SessionStatus`를 사용한다. [화면 API](../frontend/src/api/api.ts)는 C1~C5, V2, Q1/Q2/Q5, L2/L3를 호출한다. 학생 홈의 라이브 표시는 C2의 `activeSessionId`와 L2 목록으로 계산한다.
-- 라이브 방 전체 재생·퀴즈·채팅 UI, 영상 업로드/상태 폴링 UI, 제출·다시보기 UI는 현재 프런트에 구현되지 않았다. 이 API 명세는 해당 화면을 추가할 때의 계약이다.
+- [화면 API](../frontend/src/api/api.ts)는 C1~C5, V1~V5, Q1/Q2/Q4/Q5, L1~L8, S1~S8, M1, R1~R3를 호출한다. 영상 화면은 업로드·상태 폴링·문제 편집을 제공한다.
+- [라이브 화면](../frontend/src/pages/LiveSessionPage.tsx)은 방 상태와 인증된 HLS 재생, 교수 재생 제어·출제·채점, 학생 답안 제출, STOMP 채팅을 연결한다. [다시보기 화면](../frontend/src/pages/ReplayPage.tsx)은 영상과 객관식·코드 다시 풀기를 연결한다. 학생 홈은 C2의 `activeSessionId`와 L2 목록으로 활성 방을 찾는다.
+- HLS 세그먼트에 Bearer 토큰이 필요하므로 기본 HLS만 지원하는 브라우저에서는 재생이 제한된다. Chrome·Edge의 hls.js 경로를 사용한다.
 
 ## 로컬 실행 확인
 
 1. `frontend/.env.local`에 `VITE_GOOGLE_CLIENT_ID=<web.client_id>`를 설정한다. `client_secret`은 쓰지 않는다.
 2. `backend/src/main/resources/application-example.yaml`을 참고해 Git에서 제외된 `application.yaml`에 DB, Redis, JWT, Google `client-id`, STOMP 설정을 채운다. Google `client-id`와 프런트의 값은 같아야 한다.
-3. 백엔드가 `localhost:50202`에서 실행되고 `GET /api/v1/time`에 응답하는지 확인한 후 프런트에서 `npm run dev`를 실행한다. 현재 작업 환경에서는 백엔드 설정 파일과 실행 서버가 없어 실제 Google 로그인·DB 연동 검증은 아직 수행하지 못했다.
+3. 백엔드가 `localhost:50202`에서 실행되고 `GET /api/v1/time`에 응답하는지 확인한 후 프런트에서 `npm run dev`를 실행한다. 개발 서버는 `/api`와 `/ws`를 백엔드로 전달한다. 실제 Google 로그인과 교수·학생 두 계정의 라이브 왕복 검증은 별도로 수행한다.
+4. 2026-12-09 기준 운영 백엔드는 `https://quiz-live-wheat.vercel.app` 원본의 인증 요청 OPTIONS에 `403 Invalid CORS request`를 반환했다. 운영 `cors.allowed-origins`에 이 원본을 등록하고 백엔드를 재시작해야 배포 프런트에서 인증 요청을 보낼 수 있다. Google Cloud에도 같은 승인된 JavaScript 원본이 필요하다.
 
 ## 구현 기준 소스
 

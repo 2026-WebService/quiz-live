@@ -72,7 +72,9 @@ npm run dev
 
 http://localhost:5173 에서 확인할 수 있습니다. 프런트는 `/api/v1` 요청을 로컬 백엔드(`localhost:50202`)로 전달합니다. Google 로그인에는 `frontend/.env.local`의 `VITE_GOOGLE_CLIENT_ID`가 필요하며, 백엔드 `google.client-id`와 같은 값을 사용해야 합니다. `client_secret`은 프런트에 넣지 않습니다.
 
-연동 확인: 백엔드 실행 후 `http://localhost:50202/api/v1/time`의 `serverTime` 응답을 확인하고, 프런트에서 Google 로그인 → 역할 선택 → 강의 목록/생성/참여/상세 → 참여 학생 또는 영상·문제 관리를 순서대로 확인합니다. 브라우저 개발자 도구 Network에서 `/api/v1/...` 요청의 상태 코드와 응답을 검사합니다.
+Vercel 프로덕션 빌드는 `frontend/.env.production`의 공개 Google 웹 클라이언트 ID와 `https://test.seohamin.com/api/v1` 주소를 사용합니다. 배포 프로젝트의 Root Directory는 `frontend`여야 하며, 파일 변경을 반영하려면 새 배포가 필요합니다. Google Cloud OAuth 웹 클라이언트의 승인된 JavaScript 원본에 `https://quiz-live-wheat.vercel.app`을 등록하고, 운영 백엔드의 `cors.allowed-origins`에도 같은 원본을 허용해야 실제 로그인이 됩니다. 2026-12-09 확인 결과 운영 백엔드는 이 원본의 CORS 사전 요청에 `403 Invalid CORS request`를 반환했습니다. Google 클라이언트 시크릿은 배포 환경 변수나 프런트 코드에 넣지 않습니다.
+
+연동 확인: 백엔드 실행 후 `http://localhost:50202/api/v1/time`의 `serverTime` 응답을 확인하고, 프런트에서 Google 로그인 → 역할 선택 → 강의 목록/생성/참여/상세 → 참여 학생 또는 영상 업로드·문제 관리 → 라이브·제출·채팅 → 종료·다시보기를 순서대로 확인합니다. 브라우저 개발자 도구 Network에서 `/api/v1/...` 및 `/ws/...` 요청의 상태 코드와 응답을 검사합니다.
 
 ## 담당 기능
 

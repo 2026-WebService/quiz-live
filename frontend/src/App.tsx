@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { getCourse } from './api/api'
 import { getMe, loginWithGoogle, logout, selectRole } from './api/auth'
 import { getTokens } from './api/client'
@@ -8,9 +8,14 @@ import CourseListPage from './pages/CourseListPage'
 import QuestionManagePage from './pages/QuestionManagePage'
 import type { ApiError, CourseResponse, Role, User } from './types'
 
-type Route = { page: 'courses' } | { page: 'detail' | 'questions'; courseId: number }
+const LiveSessionPage = lazy(() => import('./pages/LiveSessionPage'))
+const ReplayPage = lazy(() => import('./pages/ReplayPage'))
+
+type Route = { page: 'courses' } | { page: 'detail' | 'questions'; courseId: number } | { page: 'live' | 'replay'; courseId: number; sessionId: number }
 
 function parseRoute(): Route {
+  const sessionMatch = window.location.hash.match(/^#\/courses\/(\d+)\/(live|replay)\/(\d+)$/)
+  if (sessionMatch) return { page: sessionMatch[2] as 'live' | 'replay', courseId: Number(sessionMatch[1]), sessionId: Number(sessionMatch[3]) }
   const questionMatch = window.location.hash.match(/^#\/courses\/(\d+)\/questions$/)
   if (questionMatch) return { page: 'questions', courseId: Number(questionMatch[1]) }
   const detailMatch = window.location.hash.match(/^#\/courses\/(\d+)$/)
@@ -35,8 +40,13 @@ function CourseRoutePage({ route, user, onBack }: { route: Extract<Route, { cour
   if (route.page === 'questions' && user.role === 'PROFESSOR') {
     return <QuestionManagePage course={course} onBack={() => { window.location.hash = `#/courses/${course.courseId}` }} />
   }
+  if (route.page === 'live') return <Suspense fallback={<div className="page" role="status">라이브 화면을 불러오는 중입니다.</div>}><LiveSessionPage course={course} sessionId={route.sessionId} user={user}
+    onBack={() => { window.location.hash = `#/courses/${course.courseId}` }} onReplay={() => { window.location.hash = `#/courses/${course.courseId}/replay/${route.sessionId}` }} /></Suspense>
+  if (route.page === 'replay') return <Suspense fallback={<div className="page" role="status">다시보기를 불러오는 중입니다.</div>}><ReplayPage sessionId={route.sessionId} user={user} onBack={() => { window.location.hash = `#/courses/${course.courseId}` }} /></Suspense>
   return <CourseDetailPage course={course} user={user} onBack={onBack}
-    onManageQuestions={() => { window.location.hash = `#/courses/${course.courseId}/questions` }} />
+    onManageQuestions={() => { window.location.hash = `#/courses/${course.courseId}/questions` }}
+    onOpenLive={(sessionId) => { window.location.hash = `#/courses/${course.courseId}/live/${sessionId}` }}
+    onOpenReplay={(sessionId) => { window.location.hash = `#/courses/${course.courseId}/replay/${sessionId}` }} />
 }
 
 export default function App() {
@@ -111,7 +121,8 @@ export default function App() {
     </header>
     <main>
       {route.page === 'courses'
-        ? <CourseListPage user={user} onOpenCourse={openCourse} onOpenQuestions={openQuestions} />
+        ? <CourseListPage user={user} onOpenCourse={openCourse} onOpenQuestions={openQuestions}
+            onOpenLive={(courseId, sessionId) => { window.location.hash = `#/courses/${courseId}/live/${sessionId}` }} />
         : <CourseRoutePage key={route.courseId} route={route} user={user} onBack={goHome} />}
     </main>
   </>
