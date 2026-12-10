@@ -30,7 +30,7 @@ export default function ReplayPage({ sessionId, user, onBack }: Props) {
     {error && <p className="notice error" role="alert">{error}</p>}
     {!replay ? <p role="status">다시보기를 불러오는 중입니다.</p> : <>
       <h2>{replay.videoTitle}</h2><HlsPlayer source={replay.hlsUrl} playback={null} controls seekTo={seekTo} />
-      <section className="panel"><h2>라이브 문제</h2>{replay.quizzes.length === 0 && <p>출제된 문제가 없습니다.</p>}
+      <section className="panel"><h2>{replay.mode === 'VOD' ? '수강 문제' : '라이브 문제'}</h2>{replay.quizzes.length === 0 && <p>출제된 문제가 없습니다.</p>}
         {replay.quizzes.map(({ liveQuizId, positionSec, question }) => <article className="replay-quiz" key={liveQuizId}>
           <h3><button className="link" onClick={() => setSeekTo({ positionSec, key: Date.now() })}>{formatClock(positionSec)}</button> · {question.title}</h3><p>{question.content}</p>
           {user.role === 'STUDENT' && question.type === 'MCQ' && <><div className="answer-form"><div className="answer-choices">{question.choices?.map((item, index) => <label key={index} className={`answer-choice ${choices[liveQuizId] === index ? 'selected' : ''}`}><input type="radio" name={`practice-${liveQuizId}`} checked={choices[liveQuizId] === index} onChange={() => setChoices((previous) => ({ ...previous, [liveQuizId]: index }))} />{item}</label>)}</div></div>

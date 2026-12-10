@@ -438,3 +438,22 @@ button.time-chip:hover:not(:disabled) { color: #fff; background: var(--campus-na
 @media (min-width: 1100px) {
   .student-home-grid { grid-template-columns: minmax(0, 1fr) 340px; }
 }
+
+/* 영상 수강 (정해진 기간 동안 학생이 각자 보는 영상) */
+.vod-sessions > p.muted { margin: 4px 0 12px; }
+.vod-create { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)) auto; gap: 10px; align-items: end; margin-bottom: 10px; }
+.vod-create label { display: grid; gap: 4px; color: var(--ink-muted); font-size: .8rem; font-weight: 600; }
+.vod-create select, .vod-create input { min-width: 0; }
+.vod-create .vod-hint { grid-column: 1 / -1; }
+.vod-period { margin: 0; }
+.vod-period b { color: var(--ink); }
+.vod-quizzes ul { display: grid; gap: 0; margin: 8px 0 0; padding: 0; list-style: none; }
+.vod-quiz { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-top: 1px solid var(--line); }
+.vod-quiz strong { flex: 1; min-width: 0; }
+.vod-quiz.current { background: var(--primary-weak); box-shadow: inset 3px 0 0 var(--action-blue); }
+.vod-page .current-quiz .form-actions { justify-content: flex-start; }
+@media (max-width: 760px) {
+  .vod-create { grid-template-columns: minmax(0, 1fr); }
+  .vod-quiz { flex-wrap: wrap; }
+  .vod-quiz strong { flex-basis: 100%; order: 3; }
+}

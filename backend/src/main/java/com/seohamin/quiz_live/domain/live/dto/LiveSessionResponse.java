@@ -1,6 +1,7 @@
 package com.seohamin.quiz_live.domain.live.dto;
 
 import com.seohamin.quiz_live.domain.live.entity.LiveSession;
+import com.seohamin.quiz_live.domain.live.entity.SessionMode;
 import com.seohamin.quiz_live.domain.live.entity.SessionStatus;
 
 import java.time.Instant;
@@ -13,11 +14,13 @@ public record LiveSessionResponse(
         Long courseId,
         Long videoId,
         String videoTitle,
+        SessionMode mode,
         SessionStatus status,
         Instant createdAt,
         Instant scheduledStartAt,
         Instant startedAt,
-        Instant endedAt
+        Instant endedAt,
+        Instant availableUntil
 ) {
     public static LiveSessionResponse from(final LiveSession session) {
         return new LiveSessionResponse(
@@ -25,11 +28,13 @@ public record LiveSessionResponse(
                 session.getCourse().getId(),
                 session.getVideo().getId(),
                 session.getVideo().getTitle(),
+                session.getMode(),
                 session.getStatus(),
                 session.getCreatedAt(),
                 session.getScheduledStartAt(),
                 session.getStartedAt(),
-                session.getEndedAt()
+                session.getEndedAt(),
+                session.getAvailableUntil()
         );
     }
 }

@@ -69,6 +69,20 @@ public class LiveQuiz {
         this.deadlineAt = openedAt.plusSeconds(question.getTimeLimitSec());
     }
 
+    /**
+     * 기간 수강(VOD)의 퀴즈: 문제의 출제 위치에 두고, 수강 기간이 끝날 때까지 열려 있다
+     */
+    public static LiveQuiz forVod(
+            final LiveSession session,
+            final Question question,
+            final Instant openedAt,
+            final Instant deadlineAt
+    ) {
+        final LiveQuiz liveQuiz = new LiveQuiz(session, question, question.getTriggerSec(), openedAt);
+        liveQuiz.deadlineAt = deadlineAt;
+        return liveQuiz;
+    }
+
     public boolean isClosed() {
         return closedAt != null;
     }

@@ -16,6 +16,9 @@ public interface LiveQuizRepository extends JpaRepository<LiveQuiz, Long> {
     // 방에서 아직 마감되지 않은 퀴즈 (QUIZ_OPEN 상태일 때 1건)
     Optional<LiveQuiz> findFirstBySessionIdAndClosedAtIsNullOrderByIdDesc(Long sessionId);
 
+    // 방에서 아직 마감되지 않은 퀴즈 전부 (기간 수강은 퀴즈가 여러 개 동시에 열려 있다)
+    List<LiveQuiz> findAllBySessionIdAndClosedAtIsNull(Long sessionId);
+
     // 다시보기: 방에서 출제된 퀴즈를 영상 위치순으로 (문제 함께 조회)
     @EntityGraph(attributePaths = "question")
     List<LiveQuiz> findAllBySessionIdOrderByPositionSecAscIdAsc(Long sessionId);

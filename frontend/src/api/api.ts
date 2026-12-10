@@ -43,6 +43,9 @@ export const getVideoStatus = (videoId: number) => request<VideoStatusResponse>(
 export const deleteVideo = (videoId: number) => request<void>(`/videos/${videoId}`, { method: 'DELETE' })
 
 export const createLiveSession = (videoId: number, scheduledStartAt?: string) => request<LiveSessionSummary>('/live-sessions', { method: 'POST', body: JSON.stringify({ videoId, ...(scheduledStartAt ? { scheduledStartAt } : {}) }) })
+export const createVodSession = (videoId: number, availableUntil: string, availableFrom?: string) => request<LiveSessionSummary>('/live-sessions', {
+  method: 'POST', body: JSON.stringify({ videoId, mode: 'VOD', availableUntil, ...(availableFrom ? { scheduledStartAt: availableFrom } : {}) }),
+})
 export const startLiveSession = (sessionId: number) => request<LiveSessionSnapshot>(`/live-sessions/${sessionId}/start`, { method: 'POST' })
 export const controlPlayback = (sessionId: number, action: 'PLAY' | 'PAUSE' | 'SEEK', positionSec: number) => request<Playback>(`/live-sessions/${sessionId}/playback`, { method: 'POST', body: JSON.stringify({ action, positionSec }) })
 export const openLiveQuiz = (sessionId: number, questionId: number) => request<{ liveQuizId: number }>(`/live-sessions/${sessionId}/quizzes`, { method: 'POST', body: JSON.stringify({ questionId }) })
