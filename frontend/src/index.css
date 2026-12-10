@@ -25,7 +25,8 @@
 
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--campus-navy); scrollbar-color: #9aa6b2 var(--canvas); }
-body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--canvas); }
+body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--canvas); word-break: keep-all; overflow-wrap: break-word; }
+pre, code, textarea { word-break: normal; }
 body, button, input, select, textarea { color: var(--ink); }
 ::selection { color: #fff; background: var(--action-blue); }
 input, textarea { caret-color: var(--action-blue); }
@@ -136,8 +137,8 @@ button.link { min-height: auto; padding: 2px 0; color: var(--action-blue); backg
 .live-enter { width: 100%; }
 .live-action .link { display: block; margin: 8px auto 0; }
 .live-action p { margin: 7px 0 0; color: var(--ink-muted); font-size: .78rem; text-align: center; }
-.live-panel-empty { grid-template-columns: 1fr; min-height: 148px; align-items: center; }
-.live-panel-empty h2 { max-width: 21ch; }
+.live-panel.live-panel-empty { grid-template-columns: 1fr; min-height: 148px; align-items: center; }
+.live-panel-empty h2 { max-width: 30ch; }
 .live-panel-empty p { max-width: 48ch; margin: 8px 0 0; color: var(--ink-muted); }
 
 .student-courses { padding: 2px 0 0; }
@@ -270,10 +271,10 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .form-actions .primary { min-width: 110px; }
 
 .question-list { margin: 4px 0 0; padding: 0; list-style: none; }
-.question-list > li { padding: 12px 8px; border-top: 1px solid var(--line); border-radius: 10px; }
+.question-list > li { padding: 12px 8px 12px 12px; border-top: 1px solid var(--line); }
 .question-list > li:first-child { border-top: 0; }
-.question-list > li.editing { background: var(--primary-weak); }
-.question-list p { margin: 6px 0; overflow-wrap: anywhere; }
+.question-list > li.editing { background: var(--primary-weak); box-shadow: inset 3px 0 0 var(--action-blue); }
+.question-list p { margin: 6px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .q-head { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
 .q-title { min-width: 0; overflow-wrap: anywhere; }
 .q-actions { display: flex; gap: 6px; margin-left: auto; }
@@ -395,14 +396,19 @@ button.time-chip:hover:not(:disabled) { color: #fff; background: var(--campus-na
 }
 
 @media (max-width: 767px) {
-  .split { grid-template-columns: 1fr; }
-  .live-layout { grid-template-columns: 1fr; }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .live-layout { grid-template-columns: minmax(0, 1fr); }
   .sample { grid-template-columns: 1fr; }
   .live-create { flex-direction: column; }
   .end-session { margin-left: 0; }
   .form-grid, .test-case-io { grid-template-columns: 1fr; }
   .form-grid .span-3 { grid-column: auto; }
   .time-input { flex-wrap: wrap; }
+  .q-actions { flex-basis: 100%; justify-content: flex-end; margin-left: 0; }
+  .inline-form { flex-direction: column; align-items: stretch; }
+  .inline-form input { flex: none; width: 100%; }
+  .session-row { flex-wrap: wrap; }
+  .course-facts { align-items: stretch; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -413,3 +419,22 @@ button.time-chip:hover:not(:disabled) { color: #fff; background: var(--campus-na
 .replay-quiz h3 { margin: 0; }
 .replay-quiz p { margin: 0; }
 .replay-quiz > button, .replay-quiz select { justify-self: start; }
+
+.replay-page h1 { margin: 4px 0 4px; }
+.replay-page > h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--ink-muted); font-weight: 650; }
+.replay-page .player-shell { margin-bottom: 16px; }
+.replay-page .panel h2 { margin-bottom: 4px; }
+.replay-quiz:first-of-type { border-top: 0; }
+.replay-quiz h3 { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.replay-quiz h3 .link { font-variant-numeric: tabular-nums; }
+.replay-quiz > div:not(.answer-form) { display: grid; gap: 6px; }
+
+/* 한 열짜리 그리드가 내용 폭(영상·긴 제목)만큼 늘어나 화면 밖으로 넘치는 것을 막는다 */
+.preview-panel, .live-stage, .current-quiz, .answer-form, .live-main, .review-form,
+.video-upload-form, .drawing-pad, .quiz-results, .my-result, .replay-quiz, .course-detail, .student-home-grid, .student-home-main,
+.student-home-support, .loading-shell { grid-template-columns: minmax(0, 1fr); }
+.panel-head { min-width: 0; }
+
+@media (min-width: 1100px) {
+  .student-home-grid { grid-template-columns: minmax(0, 1fr) 340px; }
+}
