@@ -144,14 +144,14 @@ button.link { min-height: auto; padding: 2px 0; color: var(--action-blue); backg
 .student-courses { padding: 2px 0 0; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .section-heading span { color: var(--ink-muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
-.course-rows { margin: 0; padding: 0; list-style: none; background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.course-rows { margin: 0; padding: 0; list-style: none; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .course-rows li + li { border-top: 1px solid var(--line); }
-.course-rows article { display: grid; gap: 8px; padding: 13px 2px; }
+.course-rows article { display: grid; gap: 8px; padding: 13px 16px; }
 .course-rows article .link { justify-self: start; }
 .course-rows h3 { font-weight: 720; }
 .course-rows p { margin: 2px 0 0; color: var(--ink-muted); font-size: .84rem; }
 .course-schedule { font-variant-numeric: tabular-nums; }
-.course-list-empty { margin: 0; padding: 18px 0; color: var(--ink-muted); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.course-list-empty { margin: 0; padding: 18px 16px; color: var(--ink-muted); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 
 .join-panel { padding: 17px; background: #eef1f3; border: 1px solid #d5dce2; border-radius: 14px; }
 .join-panel-copy p { margin: 4px 0 15px; color: var(--ink-muted); font-size: .86rem; }
@@ -385,7 +385,7 @@ button.time-chip:hover:not(:disabled) { color: #fff; background: var(--campus-na
   .live-panel { grid-template-columns: 62px minmax(0, 1fr) minmax(190px, .42fr); gap: 22px; padding: 24px; align-items: center; }
   .live-time-rail { min-height: 128px; }
   .live-action { grid-column: auto; padding: 0 0 0 8px; border-left: 1px solid var(--line); }
-  .course-rows article { grid-template-columns: 1fr auto auto; align-items: center; padding: 15px 4px; }
+  .course-rows article { grid-template-columns: 1fr auto auto; align-items: center; padding: 15px 16px; }
   .course-schedule { margin: 0 !important; text-align: right; }
   .join-controls { grid-template-columns: minmax(0, 1fr) auto; }
 }
