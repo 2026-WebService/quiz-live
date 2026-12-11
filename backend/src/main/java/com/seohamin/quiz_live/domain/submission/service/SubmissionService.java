@@ -4,6 +4,7 @@ import com.seohamin.quiz_live.domain.course.service.CourseMembershipService;
 import com.seohamin.quiz_live.domain.judge.dto.JudgeStatus;
 import com.seohamin.quiz_live.domain.judge.dto.Verdict;
 import com.seohamin.quiz_live.domain.live.entity.LiveQuiz;
+import com.seohamin.quiz_live.domain.live.entity.SessionStatus;
 import com.seohamin.quiz_live.domain.live.repository.LiveQuizRepository;
 import com.seohamin.quiz_live.domain.question.entity.Question;
 import com.seohamin.quiz_live.domain.question.entity.QuestionType;
@@ -271,6 +272,10 @@ public class SubmissionService {
         final LiveQuiz liveQuiz = getLiveQuiz(liveQuizId);
         if (!courseMembershipService.isStudent(liveQuiz.getSession().getCourse().getId(), userId)) {
             throw new CustomException(ExceptionCode.FORBIDDEN);
+        }
+        // 수강 시작 전인 기간 수강(VOD)의 퀴즈는 아직 열리지 않았다
+        if (liveQuiz.getSession().isVod() && liveQuiz.getSession().getStatus() == SessionStatus.WAITING) {
+            throw new CustomException(ExceptionCode.QUIZ_CLOSED);
         }
         if (liveQuiz.isClosed() || !now.isBefore(liveQuiz.getDeadlineAt())) {
             throw new CustomException(ExceptionCode.QUIZ_CLOSED);

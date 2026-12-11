@@ -20,9 +20,13 @@ import com.seohamin.quiz_live.domain.replay.dto.ReplayQuizResponse;
 import com.seohamin.quiz_live.domain.replay.dto.ReplayResponse;
 import com.seohamin.quiz_live.global.exception.CustomException;
 import com.seohamin.quiz_live.global.exception.constants.ExceptionCode;
+import com.seohamin.quiz_live.domain.submission.repository.SubmissionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 다시보기 (R1 다시보기 정보, R2 다시 풀기)
@@ -38,6 +42,7 @@ public class ReplayService {
 
     private final LiveSessionRepository liveSessionRepository;
     private final LiveQuizRepository liveQuizRepository;
+    private final SubmissionRepository submissionRepository;
     private final CourseMembershipService courseMembershipService;
     private final JudgeQueue judgeQueue;
     private final PracticeRunStore practiceRunStore;
@@ -52,16 +57,27 @@ public class ReplayService {
         final LiveSession session = liveSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new CustomException(ExceptionCode.NOT_FOUND));
         courseMembershipService.requireMember(session.getCourse().getId(), userId);
-        requireEnded(session);
+        requireViewable(session);
+
+        // 학생이 퀴즈마다 낸 마지막 제출 (기간 수강에서 이어 풀 때 어디까지 풀었는지 보여주는 데 쓴다)
+        final Map<Long, Long> mySubmissionIds = new HashMap<>();
+        if (courseMembershipService.isStudent(session.getCourse().getId(), userId)) {
+            for (final Object[] row : submissionRepository.findLatestIdsByStudentInSession(userId, sessionId)) {
+                mySubmissionIds.put((Long) row[0], (Long) row[1]);
+            }
+        }
 
         return new ReplayResponse(
                 session.getId(),
                 session.getVideo().getId(),
                 session.getVideo().getTitle(),
                 session.getVideo().getHlsUrl(),
+                session.getMode(),
+                session.getStatus(),
+                session.getAvailableUntil(),
                 session.getEndedAt(),
                 liveQuizRepository.findAllBySessionIdOrderByPositionSecAscIdAsc(sessionId).stream()
-                        .map(ReplayQuizResponse::from)
+                        .map(liveQuiz -> ReplayQuizResponse.from(liveQuiz, mySubmissionIds.get(liveQuiz.getId())))
                         .toList()
         );
     }
@@ -161,6 +177,14 @@ public class ReplayService {
 
         record Code(PracticeRunCreatedResponse response) implements PracticeResult {
         }
+    }
+
+    // 기간 수강은 수강이 열린 뒤(진행 중이거나 끝난)부터 볼 수 있다
+    private static void requireViewable(final LiveSession session) {
+        if (session.isVod() && session.getStatus() != SessionStatus.WAITING) {
+            return;
+        }
+        requireEnded(session);
     }
 
     private static void requireEnded(final LiveSession session) {

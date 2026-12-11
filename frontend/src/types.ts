@@ -2,6 +2,7 @@ export type Role = 'STUDENT' | 'PROFESSOR'
 export type QuestionType = 'MCQ' | 'CODE' | 'DRAWING'
 export type Language = 'PYTHON' | 'C' | 'JAVA'
 export type VideoStatus = 'PENDING' | 'TRANSCODING' | 'READY' | 'FAILED'
+export type SessionMode = 'LIVE' | 'VOD'
 export type SessionStatus = 'WAITING' | 'PLAYING' | 'QUIZ_OPEN' | 'QUIZ_CLOSED' | 'ENDED'
 
 export interface User {
@@ -44,11 +45,13 @@ export interface LiveSessionSummary {
   courseId: number
   videoId: number
   videoTitle: string
+  mode?: SessionMode
   status: SessionStatus
   createdAt: string
   scheduledStartAt: string | null
   startedAt: string | null
   endedAt: string | null
+  availableUntil?: string | null
 }
 
 export interface Playback { playing: boolean; positionSec: number; positionUpdatedAt: string | null }
@@ -100,6 +103,11 @@ export interface SubmissionSummary { submissionId: number; studentId: number; st
 export interface QuizResults { liveQuizId: number; type: QuestionType; closed: boolean; submittedCount: number; correctCount?: number; correctRate?: number; choiceCounts?: number[]; verdictCounts?: Record<string, number>; reviewedCount?: number; averageScore?: number }
 export interface ChatMessage { messageId: number; sessionId: number; senderId: number; senderName: string; senderRole: Role; content: string; sentAt: string }
 export interface ChatMessages { messages: ChatMessage[]; hasNext: boolean }
-export interface Replay { sessionId: number; videoId: number; videoTitle: string; hlsUrl: string; endedAt: string; quizzes: { liveQuizId: number; positionSec: number; question: StudentQuestion }[] }
+export interface ReplayQuiz { liveQuizId: number; positionSec: number; question: StudentQuestion; mySubmissionId?: number | null }
+export interface Replay {
+  sessionId: number; videoId: number; videoTitle: string; hlsUrl: string
+  mode?: SessionMode; status?: SessionStatus; availableUntil?: string | null; endedAt: string | null
+  quizzes: ReplayQuiz[]
+}
 
 export interface ApiError { httpStatus: string; code: string; message: string }

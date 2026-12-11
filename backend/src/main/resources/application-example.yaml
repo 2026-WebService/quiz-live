@@ -125,3 +125,10 @@ replay:
 live:
   # 자동 진행에서 퀴즈 마감 뒤 이어서 재생하기까지 기다리는 시간 (초)
   quiz-resume-delay-sec: 3
+
+# 시연용 로그인 (구글 없이 교수/학생으로 로그인하는 버튼), 기본은 꺼짐
+demo:
+  login-enabled: false
+  # 기존 계정으로 시연하려면 그 유저의 ID를 넣는다 (없으면 "데모 교수" · "데모 학생" 계정을 만든다)
+  # professor-user-id: 1
+  # student-user-id: 2

@@ -10,9 +10,12 @@ interface Props {
   controls?: boolean
   onControl?: (action: 'PLAY' | 'PAUSE' | 'SEEK', positionSec: number) => void
   seekTo?: { positionSec: number; key: number }
+  onTimeUpdate?: (positionSec: number) => void
+  // 화면에서 재생·일시정지를 시키는 명령 (key가 바뀔 때마다 한 번 실행)
+  command?: { action: 'PLAY' | 'PAUSE'; key: number }
 }
 
-export default function HlsPlayer({ source, playback, serverTime, controls = false, onControl, seekTo }: Props) {
+export default function HlsPlayer({ source, playback, serverTime, controls = false, onControl, seekTo, onTimeUpdate, command }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const applying = useRef(false)
   const [needsGesture, setNeedsGesture] = useState(false)
@@ -77,13 +80,21 @@ export default function HlsPlayer({ source, playback, serverTime, controls = fal
   }, [playback, serverTime, needsGesture])
 
   useEffect(() => {
+    const video = videoRef.current
+    if (!command || !video) return
+    if (command.action === 'PAUSE') video.pause()
+    else void video.play().catch(() => setNeedsGesture(true))
+  }, [command])
+
+  useEffect(() => {
     if (seekTo && videoRef.current) videoRef.current.currentTime = seekTo.positionSec
   }, [seekTo])
 
   return <div className="player-shell"><video ref={videoRef} className="hls-player" controls={controls} playsInline
     onPlay={(event) => { if (!applying.current) onControl?.('PLAY', event.currentTarget.currentTime) }}
     onPause={(event) => { if (!applying.current) onControl?.('PAUSE', event.currentTarget.currentTime) }}
-    onSeeked={(event) => { if (!applying.current) onControl?.('SEEK', event.currentTarget.currentTime) }} />
+    onSeeked={(event) => { if (!applying.current) onControl?.('SEEK', event.currentTarget.currentTime) }}
+    onTimeUpdate={(event) => onTimeUpdate?.(event.currentTarget.currentTime)} />
     {needsGesture && <button className="player-start" onClick={() => { void videoRef.current?.play().then(() => setNeedsGesture(false)) }}>영상 재생</button>}
     {error && <p className="notice error" role="alert">{error}</p>}
   </div>

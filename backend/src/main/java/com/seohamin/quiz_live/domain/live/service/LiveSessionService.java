@@ -16,6 +16,7 @@ import com.seohamin.quiz_live.domain.live.entity.LiveQuiz;
 import com.seohamin.quiz_live.domain.live.entity.LiveSession;
 import com.seohamin.quiz_live.domain.live.entity.PlaybackAction;
 import com.seohamin.quiz_live.domain.live.entity.QuizCloseReason;
+import com.seohamin.quiz_live.domain.live.entity.SessionMode;
 import com.seohamin.quiz_live.domain.live.entity.SessionStatus;
 import com.seohamin.quiz_live.domain.live.event.LiveEventType;
 import com.seohamin.quiz_live.domain.live.event.LivePayloads;
@@ -103,11 +104,41 @@ public class LiveSessionService {
             throw new CustomException(ExceptionCode.VIDEO_NOT_READY);
         }
 
-        if (liveSessionRepository.existsByCourseIdAndStatusNot(courseId, SessionStatus.ENDED)) {
+        if (request.mode() == SessionMode.VOD) {
+            return createVodSession(course, video, request);
+        }
+
+        if (liveSessionRepository.existsByCourseIdAndModeAndStatusNot(courseId, SessionMode.LIVE, SessionStatus.ENDED)) {
             throw new CustomException(ExceptionCode.ACTIVE_SESSION_EXISTS);
         }
 
         final LiveSession session = liveSessionRepository.save(new LiveSession(course, video, request.scheduledStartAt()));
+        eventPublisher.publishEvent(new LiveSessionCreated(session.getId()));
+        return LiveSessionResponse.from(session);
+    }
+
+    /**
+     * 기간 수강 방 생성: 영상의 출제 위치가 정해진 문제를 모두 퀴즈로 만들어 둔다 (수강 기간이 끝날 때까지 열려 있다)
+     * 라이브와 달리 같은 수업에 여러 개를 둘 수 있다
+     */
+    private LiveSessionResponse createVodSession(
+            final Course course,
+            final Video video,
+            final LiveSessionCreateRequest request
+    ) {
+        final Instant now = now();
+        final Instant availableFrom = request.scheduledStartAt();
+        final Instant availableUntil = request.availableUntil();
+        if (availableUntil == null || (availableFrom != null && !availableUntil.isAfter(availableFrom))) {
+            throw new CustomException(ExceptionCode.INVALID_REQUEST);
+        }
+        final LiveSession session = liveSessionRepository.save(LiveSession.vod(course, video, availableFrom, availableUntil, now));
+        final Instant opensAt = availableFrom != null && availableFrom.isAfter(now) ? availableFrom : now;
+        for (final Question question : questionQueryService.getTriggeredQuestions(video.getId())) {
+            // 퀴즈로 만드는 동안 문제가 수정 · 삭제되지 않도록 문제 행을 잠근다
+            entityManager.lock(question, LockModeType.PESSIMISTIC_READ);
+            liveQuizRepository.save(LiveQuiz.forVod(session, question, opensAt, availableUntil));
+        }
         eventPublisher.publishEvent(new LiveSessionCreated(session.getId()));
         return LiveSessionResponse.from(session);
     }
@@ -152,7 +183,7 @@ public class LiveSessionService {
         final Instant now = now();
 
         final LiveSession session = getSessionForProfessorUpdate(userId, sessionId);
-        if (session.getStatus() != SessionStatus.WAITING) {
+        if (session.isVod() || session.getStatus() != SessionStatus.WAITING) {
             throw new CustomException(ExceptionCode.INVALID_SESSION_STATE);
         }
 
@@ -173,7 +204,7 @@ public class LiveSessionService {
         final Instant now = now();
 
         final LiveSession session = getSessionForProfessorUpdate(userId, sessionId);
-        if (!PLAYBACK_ALLOWED.contains(session.getStatus())) {
+        if (session.isVod() || !PLAYBACK_ALLOWED.contains(session.getStatus())) {
             throw new CustomException(ExceptionCode.INVALID_SESSION_STATE);
         }
 
@@ -198,7 +229,7 @@ public class LiveSessionService {
         final Instant now = now();
 
         final LiveSession session = getSessionForProfessorUpdate(userId, sessionId);
-        if (!QUIZ_OPEN_ALLOWED.contains(session.getStatus())) {
+        if (session.isVod() || !QUIZ_OPEN_ALLOWED.contains(session.getStatus())) {
             throw new CustomException(ExceptionCode.INVALID_SESSION_STATE);
         }
         final Question question = questionQueryService.getQuestionForVideo(session.getVideo().getId(), request.questionId());
@@ -263,7 +294,13 @@ public class LiveSessionService {
         }
 
         switch (step) {
-            case AutoStep.Start ignored -> startSession(session, now);
+            case AutoStep.Start ignored -> {
+                if (session.isVod()) {
+                    session.openVod(now);
+                } else {
+                    startSession(session, now);
+                }
+            }
             case AutoStep.CloseQuiz close -> closeQuiz(session, close.liveQuiz(), QuizCloseReason.TIMEOUT, now);
             case AutoStep.Resume ignored -> {
                 session.controlPlayback(PlaybackAction.PLAY, session.getPositionSec(), now);
@@ -271,6 +308,7 @@ public class LiveSessionService {
             }
             case AutoStep.OpenQuiz open -> openQuiz(session, open.question(), open.question().getTriggerSec(), now);
             case AutoStep.End end -> endSession(session, end.positionSec(), now);
+            case AutoStep.EndVod ignored -> endSession(session, 0.0, now);
         }
     }
 
@@ -293,6 +331,9 @@ public class LiveSessionService {
      * - 그 외(예약 없는 대기 · 일시정지 · 종료): 없음
      */
     private AutoStep nextAutoStep(final LiveSession session, final Instant now) {
+        if (session.isVod()) {
+            return nextVodStep(session);
+        }
         return switch (session.getStatus()) {
             case QUIZ_OPEN -> liveQuizRepository.findFirstBySessionIdAndClosedAtIsNullOrderByIdDesc(session.getId())
                     .map(liveQuiz -> (AutoStep) new AutoStep.CloseQuiz(liveQuiz.getDeadlineAt(), liveQuiz))
@@ -308,6 +349,17 @@ public class LiveSessionService {
                     ? null
                     : new AutoStep.Start(session.getScheduledStartAt());
             case ENDED -> null;
+        };
+    }
+
+    // 기간 수강: 수강 시작 시각에 열고, 수강 종료 시각에 닫는다 (재생과 퀴즈는 학생마다 따로 진행한다)
+    private AutoStep nextVodStep(final LiveSession session) {
+        return switch (session.getStatus()) {
+            case WAITING -> session.getScheduledStartAt() == null
+                    ? null
+                    : new AutoStep.Start(session.getScheduledStartAt());
+            case PLAYING -> new AutoStep.EndVod(session.getAvailableUntil());
+            default -> null;
         };
     }
 
@@ -364,12 +416,15 @@ public class LiveSessionService {
 
     // 수업 종료, 진행 중인 퀴즈가 있으면 함께 마감한다
     private void endSession(final LiveSession session, final double positionSec, final Instant now) {
-        final Optional<LiveQuiz> openQuiz = liveQuizRepository.findFirstBySessionIdAndClosedAtIsNullOrderByIdDesc(session.getId());
+        // 라이브는 열린 퀴즈가 최대 1개, 기간 수강은 여러 개가 함께 열려 있다
+        final List<LiveQuiz> openQuizzes = liveQuizRepository.findAllBySessionIdAndClosedAtIsNull(session.getId());
         session.end(positionSec, now);
-        openQuiz.ifPresent(liveQuiz -> {
-            liveQuiz.close(now, QuizCloseReason.MANUAL);
-            publish(session, LiveEventType.QUIZ_CLOSED, now, LiveQuizCloseResponse.from(liveQuiz));
-        });
+        for (final LiveQuiz liveQuiz : openQuizzes) {
+            liveQuiz.close(now, session.isVod() ? QuizCloseReason.TIMEOUT : QuizCloseReason.MANUAL);
+            if (!session.isVod()) {
+                publish(session, LiveEventType.QUIZ_CLOSED, now, LiveQuizCloseResponse.from(liveQuiz));
+            }
+        }
 
         publish(session, LiveEventType.SESSION_ENDED, now, new LivePayloads.SessionEnded(session.getEndedAt()));
     }
@@ -460,6 +515,9 @@ public class LiveSessionService {
         }
 
         record End(Instant dueAt, double positionSec) implements AutoStep {
+        }
+
+        record EndVod(Instant dueAt) implements AutoStep {
         }
     }
 

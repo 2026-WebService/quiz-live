@@ -1,53 +1,57 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { closeLiveQuiz, controlPlayback, endLiveSession, getChatMessages, getLiveSession, getMySubmission, getQuestions, getQuizResults, getSubmission, getSubmissionResult, getSubmissions, openLiveQuiz, reviewDrawing, startLiveSession, submitChoice, submitCode, submitDrawing } from '../api/api'
-import { requestBlob } from '../api/client'
+import { closeLiveQuiz, controlPlayback, endLiveSession, getChatMessages, getLiveSession, getMySubmission, getQuestions, openLiveQuiz, startLiveSession } from '../api/api'
 import { connectLiveSocket } from '../api/liveSocket'
 import HlsPlayer from '../components/HlsPlayer'
-import type { ApiError, ChatMessage, CourseResponse, Language, LiveSessionSnapshot, QuestionResponse, QuizResults, StudentQuestion, SubmissionDetail, SubmissionSummary, User } from '../types'
+import QuizAnswerForm from '../components/QuizAnswerForm'
+import QuizResultsPanel from '../components/QuizResultsPanel'
+import { formatClock, isNumber, judgeStatusLabel, LANGUAGE_LABEL, messageOf, parseClock, SESSION_STATUS_LABEL, TYPE_LABEL, verdictLabel } from '../format'
+import type { ChatMessage, CourseResponse, LiveSessionSnapshot, QuestionResponse, StudentQuestion, SubmissionDetail, User } from '../types'
 
 interface Props { course: CourseResponse; sessionId: number; user: User; onBack: () => void; onReplay: () => void }
-const messageOf = (error: unknown) => (error as ApiError)?.message ?? (error as Error)?.message ?? '요청에 실패했습니다.'
+type LiveQuestion = StudentQuestion | QuestionResponse
+
+function myResultText(mine: SubmissionDetail) {
+  if (mine.type === 'MCQ') return mine.mcq?.correct ? '정답' : '오답'
+  if (mine.type === 'CODE') {
+    const code = mine.code
+    if (!code?.verdict) return judgeStatusLabel(mine.status)
+    return `${verdictLabel(code.verdict)}${isNumber(code.passedCount) ? ` · ${code.passedCount}/${code.totalCount}` : ''}`
+  }
+  return isNumber(mine.drawing?.score) ? `${mine.drawing.score}점` : '교수 채점 대기'
+}
 
 export default function LiveSessionPage({ course, sessionId, user, onBack, onReplay }: Props) {
   const isProfessor = user.role === 'PROFESSOR'
   const [snapshot, setSnapshot] = useState<LiveSessionSnapshot | null>(null)
+  const [clockOffset, setClockOffset] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
   const [questions, setQuestions] = useState<QuestionResponse[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [chatText, setChatText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const [choice, setChoice] = useState<number | null>(null)
-  const [language, setLanguage] = useState<Language>('PYTHON')
-  const [sourceCode, setSourceCode] = useState('')
-  const [drawing, setDrawing] = useState<File | null>(null)
-  const [codeSubmissionId, setCodeSubmissionId] = useState<number | null>(null)
-  const [result, setResult] = useState<string | null>(null)
+
+  // 교수 진행
+  const [seekText, setSeekText] = useState('')
+  const [quizToOpen, setQuizToOpen] = useState('')
+  const [lastQuiz, setLastQuiz] = useState<{ liveQuizId: number; question: LiveQuestion } | null>(null)
   const [mySubmission, setMySubmission] = useState<SubmissionDetail | null>(null)
-  const [lastQuizId, setLastQuizId] = useState<number | null>(null)
-  const [stats, setStats] = useState<QuizResults | null>(null)
-  const [submissions, setSubmissions] = useState<SubmissionSummary[]>([])
-  const [reviewing, setReviewing] = useState<SubmissionDetail | null>(null)
-  const [drawingUrl, setDrawingUrl] = useState<string | null>(null)
-  const [score, setScore] = useState(0)
-  const [comment, setComment] = useState('')
+
   const socket = useRef<ReturnType<typeof connectLiveSocket> | null>(null)
   const afterId = useRef<number | undefined>(undefined)
-  const snapshotReceivedAt = useRef(0)
   const currentQuizId = useRef<number | null>(null)
+  const chatLog = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
     try {
       const next = await getLiveSession(sessionId)
-      snapshotReceivedAt.current = Date.now()
+      setClockOffset(Date.parse(next.serverTime) - Date.now())
       setSnapshot(next)
       if (next.currentQuiz) {
-        if (currentQuizId.current !== next.currentQuiz.liveQuizId) {
-          currentQuizId.current = next.currentQuiz.liveQuizId
-          setChoice(null); setSourceCode(''); setDrawing(null); setCodeSubmissionId(null); setResult(null); setMySubmission(null)
-        }
-        setLastQuizId(next.currentQuiz.liveQuizId)
-        if (next.currentQuiz.mySubmissionId && next.currentQuiz.question.type === 'CODE') setCodeSubmissionId(next.currentQuiz.mySubmissionId)
+        const { liveQuizId, question } = next.currentQuiz
+        if (currentQuizId.current !== liveQuizId) { currentQuizId.current = liveQuizId; setMySubmission(null) }
+        setLastQuiz({ liveQuizId, question })
       }
       setError(null)
     } catch (reason) { setError(messageOf(reason)) }
@@ -74,6 +78,11 @@ export default function LiveSessionPage({ course, sessionId, user, onBack, onRep
   }, [refresh, refreshMessages])
 
   useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 500)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
     if (!isProfessor || !snapshot) return
     getQuestions(snapshot.videoId).then(setQuestions).catch((reason) => setError(messageOf(reason)))
   }, [isProfessor, snapshot?.videoId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -87,27 +96,10 @@ export default function LiveSessionPage({ course, sessionId, user, onBack, onRep
   }, [sessionId, refresh, refreshMessages])
 
   useEffect(() => {
-    if (!codeSubmissionId) return
-    let active = true
-    const check = () => getSubmissionResult(codeSubmissionId).then((response) => {
-      if (active && response.status === 'DONE' && response.result) setResult(`${response.result.verdict} · ${response.result.passedCount}/${response.result.totalCount}`)
-    }).catch(() => {})
-    void check()
-    const timer = window.setInterval(() => { if (!result || result === '제출 완료 · 채점 중') void check() }, 1000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [codeSubmissionId, result])
+    chatLog.current?.scrollTo?.({ top: chatLog.current.scrollHeight })
+  }, [messages])
 
-  useEffect(() => {
-    if (!isProfessor || !lastQuizId) return
-    const load = () => {
-      void getQuizResults(lastQuizId).then(setStats).catch(() => {})
-      void getSubmissions(lastQuizId).then(setSubmissions).catch(() => {})
-    }
-    load()
-    const timer = window.setInterval(load, 3000)
-    return () => window.clearInterval(timer)
-  }, [isProfessor, lastQuizId])
-
+  const lastQuizId = lastQuiz?.liveQuizId ?? null
   useEffect(() => {
     if (isProfessor || !lastQuizId || snapshot?.status === 'QUIZ_OPEN') return
     const load = () => { void getMySubmission(lastQuizId).then(setMySubmission).catch(() => {}) }
@@ -115,8 +107,6 @@ export default function LiveSessionPage({ course, sessionId, user, onBack, onRep
     const timer = window.setInterval(load, 3000)
     return () => window.clearInterval(timer)
   }, [isProfessor, lastQuizId, snapshot?.status])
-
-  useEffect(() => () => { if (drawingUrl) URL.revokeObjectURL(drawingUrl) }, [drawingUrl])
 
   async function act(work: () => Promise<unknown>) {
     if (pending) return
@@ -132,89 +122,122 @@ export default function LiveSessionPage({ course, sessionId, user, onBack, onRep
     try { socket.current?.sendChat(text); setChatText('') } catch (reason) { setError(messageOf(reason)) }
   }
 
+  const serverNow = now + clockOffset
   const current = snapshot?.currentQuiz
-  const question = current?.question as StudentQuestion | QuestionResponse | undefined
-  function currentPlaybackPosition() {
-    if (!snapshot?.playback) return 0
-    const playback = snapshot.playback
+  const question = current?.question as LiveQuestion | undefined
+  const remainingSec = current ? Math.max(0, (Date.parse(current.deadlineAt) - serverNow) / 1000) : 0
+
+  function playbackPosition(at: number) {
+    const playback = snapshot?.playback
+    if (!playback) return 0
     if (!playback.playing || !playback.positionUpdatedAt) return playback.positionSec
-    const elapsedAtSnapshot = (Date.parse(snapshot.serverTime) - Date.parse(playback.positionUpdatedAt)) / 1000
-    const elapsedSinceSnapshot = (Date.now() - snapshotReceivedAt.current) / 1000
-    return Math.max(0, playback.positionSec + elapsedAtSnapshot + elapsedSinceSnapshot)
+    return Math.max(0, playback.positionSec + (at - Date.parse(playback.positionUpdatedAt)) / 1000)
   }
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!current || !question || pending) return
-    await act(async () => {
-      if (question.type === 'DRAWING' && drawing && (drawing.type !== 'image/png' || drawing.size > 5 * 1024 * 1024)) throw new Error('5 MB 이하 PNG 파일을 선택해 주세요.')
-      const created = question.type === 'MCQ' && choice !== null ? await submitChoice(current.liveQuizId, choice)
-        : question.type === 'CODE' && sourceCode.trim() ? await submitCode(current.liveQuizId, language, sourceCode)
-        : question.type === 'DRAWING' && drawing ? await submitDrawing(current.liveQuizId, drawing)
-        : null
-      if (!created) throw new Error('답안을 입력해 주세요.')
-      if (question.type === 'CODE') setCodeSubmissionId(created.submissionId)
-      setResult(question.type === 'CODE' ? '제출 완료 · 채점 중' : created.correct === undefined ? '제출 완료' : created.correct ? '제출 완료 · 정답' : '제출 완료 · 오답')
-    })
+  const positionSec = playbackPosition(serverNow)
+
+  function currentPlaybackPosition() {
+    return playbackPosition(Date.now() + clockOffset)
   }
 
-  async function openReview(item: SubmissionSummary) {
-    try {
-      const detail = await getSubmission(item.submissionId)
-      setReviewing(detail); setScore(detail.drawing?.score ?? 0); setComment(detail.drawing?.comment ?? '')
-      const blob = await requestBlob(`/submissions/${item.submissionId}/drawing`)
-      setDrawingUrl(URL.createObjectURL(blob))
-    } catch (reason) { setError(messageOf(reason)) }
+  const seekSec = parseClock(seekText)
+  function seek() {
+    if (typeof seekSec !== 'number') { setError('이동할 위치를 분:초 형식으로 입력해 주세요. 예) 3:50'); return }
+    void act(async () => { await controlPlayback(sessionId, 'SEEK', seekSec); setSeekText('') })
   }
 
   if (!snapshot) return <div className="page"><button className="link" onClick={onBack}>← 수업 상세</button><p role="status">라이브 방을 불러오는 중입니다.</p>{error && <p className="notice error">{error}</p>}</div>
+
+  const quizQuestion = (isProfessor ? question ?? lastQuiz?.question : question) as LiveQuestion | undefined
+  const quizOpen = snapshot.status === 'QUIZ_OPEN' && current
+  const maxScore = (lastQuiz?.question as QuestionResponse | undefined)?.maxScore
+  const canControl = snapshot.status === 'PLAYING' || snapshot.status === 'QUIZ_CLOSED'
+
   return <div className="page live-page">
-    <div className="page-head"><div><button className="link" onClick={onBack}>← 수업 상세</button><h1>{course.title} · 라이브</h1><p className="muted">상태: {snapshot.status}</p></div></div>
+    <div className="page-head live-head">
+      <div>
+        <button className="link" onClick={onBack}>← 수업 상세</button>
+        <h1>{course.title} · 라이브</h1>
+      </div>
+      <span className={`session-status status-${snapshot.status.toLowerCase()}`}>{SESSION_STATUS_LABEL[snapshot.status]}</span>
+    </div>
     {error && <p className="notice error" role="alert">{error}</p>}
-    {snapshot.status === 'ENDED' && <button className="primary" onClick={onReplay}>다시보기</button>}
+    {snapshot.status === 'ENDED' && <div className="notice ok ended-banner">수업이 종료되었습니다. <button className="primary small" onClick={onReplay}>다시보기</button></div>}
+
     <div className="live-layout">
-      <section className="panel live-main">
-        {snapshot.status === 'WAITING' ? <p>수업 시작을 기다리고 있습니다.</p>
-          : <HlsPlayer source={snapshot.hlsUrl} playback={snapshot.playback} serverTime={snapshot.serverTime} />}
-        {isProfessor && snapshot.status !== 'ENDED' && <div className="live-controls">
-          {snapshot.status === 'WAITING' && <button className="primary" disabled={pending} onClick={() => void act(() => startLiveSession(sessionId))}>수업 시작</button>}
-          {(snapshot.status === 'PLAYING' || snapshot.status === 'QUIZ_CLOSED') && <>
-            <button disabled={pending} onClick={() => void act(() => controlPlayback(sessionId, snapshot.playback?.playing ? 'PAUSE' : 'PLAY', currentPlaybackPosition()))}>{snapshot.playback?.playing ? '일시정지' : '재생'}</button>
-            <label>이동할 위치(초) <input type="number" min="0" id="seek-position" defaultValue={Math.floor(snapshot.playback?.positionSec ?? 0)} /></label>
-            <button disabled={pending} onClick={() => { const position = Number((document.getElementById('seek-position') as HTMLInputElement).value); if (Number.isFinite(position) && position >= 0) void act(() => controlPlayback(sessionId, 'SEEK', position)) }}>이동</button>
-            <select aria-label="출제할 문제" id="quiz-select"><option value="">문제 선택</option>{questions.map((item) => <option key={item.questionId} value={item.questionId}>{item.title}</option>)}</select>
-            <button disabled={pending} onClick={() => { const id = Number((document.getElementById('quiz-select') as HTMLSelectElement).value); if (id) void act(() => openLiveQuiz(sessionId, id)) }}>문제 출제</button>
+      <section className="live-main">
+        <div className="panel live-stage">
+          {snapshot.status === 'WAITING'
+            ? <div className="live-waiting"><p>수업 시작을 기다리고 있습니다.</p>{snapshot.scheduledStartAt && <p className="muted">예정 시각 {new Date(snapshot.scheduledStartAt).toLocaleString('ko-KR')}</p>}</div>
+            : snapshot.status === 'ENDED'
+              ? <div className="live-waiting"><p>라이브 수업이 끝났습니다. 다시보기에서 영상과 문제를 다시 볼 수 있습니다.</p></div>
+              : <HlsPlayer source={snapshot.hlsUrl} playback={snapshot.playback} serverTime={snapshot.serverTime} />}
+
+          {isProfessor && snapshot.status !== 'ENDED' && <div className="live-controls">
+            {snapshot.status === 'WAITING' && <button className="primary" disabled={pending} onClick={() => void act(() => startLiveSession(sessionId))}>수업 시작</button>}
+            {snapshot.status !== 'WAITING' && <>
+              <div className="control-group">
+                <button disabled={pending || !canControl} onClick={() => void act(() => controlPlayback(sessionId, snapshot.playback?.playing ? 'PAUSE' : 'PLAY', currentPlaybackPosition()))}>{snapshot.playback?.playing ? '일시정지' : '재생'}</button>
+                <span className="clock-display">현재 <b className="clock">{formatClock(positionSec)}</b></span>
+              </div>
+              <form className="control-group" onSubmit={(event) => { event.preventDefault(); seek() }}>
+                <input aria-label="이동할 위치" className="seek-input" placeholder="분:초" value={seekText} disabled={!canControl}
+                  aria-invalid={seekSec === null} onChange={(event) => setSeekText(event.target.value)} />
+                <button type="submit" disabled={pending || !canControl || seekText.trim() === ''}>이동</button>
+              </form>
+              <div className="control-group grow">
+                <select aria-label="출제할 문제" value={quizToOpen} disabled={!canControl} onChange={(event) => setQuizToOpen(event.target.value)}>
+                  <option value="">출제할 문제 선택</option>
+                  {questions.map((item) => <option key={item.questionId} value={item.questionId}>
+                    {item.triggerSec != null ? `[${formatClock(item.triggerSec)}] ` : ''}{item.title} · {TYPE_LABEL[item.type]}
+                  </option>)}
+                </select>
+                <button disabled={pending || !canControl || !quizToOpen} onClick={() => void act(async () => { await openLiveQuiz(sessionId, Number(quizToOpen)); setQuizToOpen('') })}>문제 출제</button>
+              </div>
+              {quizOpen && <button disabled={pending} onClick={() => void act(() => closeLiveQuiz(current.liveQuizId))}>문제 마감</button>}
+            </>}
+            <button className="danger end-session" disabled={pending} onClick={() => { if (window.confirm('라이브 수업을 종료할까요? 종료하면 다시 시작할 수 없습니다.')) void act(() => endLiveSession(sessionId)) }}>수업 종료</button>
+          </div>}
+        </div>
+
+        {quizQuestion && (quizOpen || isProfessor) && <section className="panel current-quiz">
+          <div className="quiz-head">
+            <span className={`badge type-${quizQuestion.type.toLowerCase()}`}>{TYPE_LABEL[quizQuestion.type]}</span>
+            <h2>{quizQuestion.title}</h2>
+            {quizOpen
+              ? <span className={`countdown ${remainingSec <= 10 ? 'urgent' : ''}`}>남은 시간 <b className="clock">{formatClock(Math.ceil(remainingSec))}</b></span>
+              : <span className="countdown done">마감됨</span>}
+          </div>
+          <p className="quiz-content">{quizQuestion.content}</p>
+
+          {isProfessor && <>
+            {quizQuestion.type === 'CODE' && <p className="muted">언어: {quizQuestion.languages?.map((item) => LANGUAGE_LABEL[item]).join(', ')}</p>}
+            {quizQuestion.type === 'DRAWING' && isNumber(maxScore) && <p className="muted">배점 {maxScore}점 · 교수 직접 채점</p>}
           </>}
-          {snapshot.status === 'QUIZ_OPEN' && current && <button disabled={pending} onClick={() => void act(() => closeLiveQuiz(current.liveQuizId))}>문제 마감</button>}
-          <button className="danger" disabled={pending} onClick={() => { if (window.confirm('라이브 수업을 종료할까요?')) void act(() => endLiveSession(sessionId)) }}>수업 종료</button>
-        </div>}
-        {current && question && <div className="panel current-quiz">
-          <h2>{question.title}</h2><p>{question.content}</p><p className="muted">마감: {new Date(current.deadlineAt).toLocaleTimeString('ko-KR')}</p>
-          {!isProfessor && <form onSubmit={submit}>
-            {question.type === 'MCQ' && question.choices?.map((item, index) => <label key={index} className="choice-row"><input type="radio" name="live-choice" checked={choice === index} onChange={() => setChoice(index)} />{item}</label>)}
-            {question.type === 'CODE' && <><select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{question.languages?.map((item) => <option key={item}>{item}</option>)}</select><textarea rows={12} aria-label="소스 코드" value={sourceCode} onChange={(event) => setSourceCode(event.target.value)} /></>}
-            {question.type === 'DRAWING' && <label>PNG 답안<input type="file" accept="image/png" onChange={(event) => setDrawing(event.target.files?.[0] ?? null)} /></label>}
-            <button className="primary" disabled={pending}>답안 제출</button>
-            {result && <p role="status">{result}</p>}
-          </form>}
-        </div>}
-        {!isProfessor && snapshot.status !== 'QUIZ_OPEN' && mySubmission && <section className="panel">
-          <h2>내 제출 결과</h2>
-          <p>{mySubmission.type === 'MCQ' ? (mySubmission.mcq?.correct ? '정답' : '오답')
-            : mySubmission.type === 'CODE' ? (mySubmission.code?.verdict ?? mySubmission.status)
-            : mySubmission.drawing?.score === null || mySubmission.drawing?.score === undefined ? '교수 채점 대기' : `${mySubmission.drawing.score}점`}</p>
-          {mySubmission.drawing?.comment && <p>{mySubmission.drawing.comment}</p>}
+
+          {!isProfessor && quizOpen && <QuizAnswerForm key={current.liveQuizId} liveQuizId={current.liveQuizId}
+            question={quizQuestion as StudentQuestion} mySubmissionId={current.mySubmissionId} />}
         </section>}
-        {isProfessor && stats && <section className="panel"><h2>문제 결과</h2><p>제출 {stats.submittedCount}명 {stats.correctRate !== undefined && `· 정답률 ${Math.round(stats.correctRate * 100)}%`}</p>
-          <ul>{submissions.map((item) => <li key={item.submissionId}>{item.studentName} · {item.status} {item.score !== undefined && `· ${item.score}점`}
-            {stats.type === 'DRAWING' && <button className="small" onClick={() => void openReview(item)}>그림 채점</button>}</li>)}</ul></section>}
-        {reviewing && <form className="panel" onSubmit={(event) => { event.preventDefault(); void act(async () => { await reviewDrawing(reviewing.submissionId, score, comment); setReviewing(null) }) }}>
-          <h2>{reviewing.studentName} 그림 채점</h2>{drawingUrl && <img className="drawing-preview" src={drawingUrl} alt="제출한 그림" />}
-          <label>점수<input type="number" min="0" value={score} onChange={(event) => setScore(Number(event.target.value))} /></label>
-          <label>코멘트<textarea value={comment} onChange={(event) => setComment(event.target.value)} /></label><button className="primary">저장</button>
-        </form>}
+
+        {!isProfessor && snapshot.status !== 'QUIZ_OPEN' && mySubmission && <section className="panel my-result">
+          <h2>내 제출 결과</h2>
+          <p className="result-big">{myResultText(mySubmission)}</p>
+          {mySubmission.code?.compileMessage && <pre className="compile-message">{mySubmission.code.compileMessage}</pre>}
+          {mySubmission.drawing?.comment && <p>교수 코멘트: {mySubmission.drawing.comment}</p>}
+        </section>}
+
+        {isProfessor && lastQuizId && <QuizResultsPanel key={lastQuizId} liveQuizId={lastQuizId} maxScore={maxScore}
+          choices={lastQuiz?.question.type === 'MCQ' ? lastQuiz.question.choices : undefined}
+          answerIndex={(lastQuiz?.question as QuestionResponse | undefined)?.answerIndex} />}
       </section>
-      <aside className="panel chat-panel"><h2>채팅</h2><div className="chat-messages" role="log">{messages.map((item) => <p key={item.messageId}><strong>{item.senderName}</strong> {item.content}</p>)}</div>
-        {snapshot.status !== 'ENDED' && <form onSubmit={sendChat}><input aria-label="채팅 메시지" maxLength={500} value={chatText} onChange={(event) => setChatText(event.target.value)} /><button>보내기</button></form>}
+
+      <aside className="panel chat-panel"><h2>채팅</h2>
+        <div className="chat-messages" role="log" ref={chatLog}>
+          {messages.length === 0 && <p className="muted chat-empty">아직 메시지가 없습니다.</p>}
+          {messages.map((item) => <p key={item.messageId} className={item.senderId === user.userId ? 'mine' : ''}>
+            <strong>{item.senderName}</strong>{item.senderRole === 'PROFESSOR' && <span className="badge role">교수</span>} {item.content}
+          </p>)}
+        </div>
+        {snapshot.status !== 'ENDED' && <form onSubmit={sendChat}><input aria-label="채팅 메시지" maxLength={500} value={chatText} onChange={(event) => setChatText(event.target.value)} /><button disabled={!chatText.trim()}>보내기</button></form>}
       </aside>
     </div>
   </div>

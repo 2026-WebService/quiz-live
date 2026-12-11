@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { getCourse } from './api/api'
-import { getMe, loginWithGoogle, logout, selectRole } from './api/auth'
+import { getMe, loginAsDemo, loginWithGoogle, logout, selectRole } from './api/auth'
 import { getTokens } from './api/client'
+import DemoLogin from './components/DemoLogin'
 import GoogleLoginButton from './components/GoogleLoginButton'
 import CourseDetailPage from './pages/CourseDetailPage'
 import CourseListPage from './pages/CourseListPage'
@@ -9,13 +10,14 @@ import QuestionManagePage from './pages/QuestionManagePage'
 import type { ApiError, CourseResponse, Role, User } from './types'
 
 const LiveSessionPage = lazy(() => import('./pages/LiveSessionPage'))
+const VodPage = lazy(() => import('./pages/VodPage'))
 const ReplayPage = lazy(() => import('./pages/ReplayPage'))
 
-type Route = { page: 'courses' } | { page: 'detail' | 'questions'; courseId: number } | { page: 'live' | 'replay'; courseId: number; sessionId: number }
+type Route = { page: 'courses' } | { page: 'detail' | 'questions'; courseId: number } | { page: 'live' | 'replay' | 'vod'; courseId: number; sessionId: number }
 
 function parseRoute(): Route {
-  const sessionMatch = window.location.hash.match(/^#\/courses\/(\d+)\/(live|replay)\/(\d+)$/)
-  if (sessionMatch) return { page: sessionMatch[2] as 'live' | 'replay', courseId: Number(sessionMatch[1]), sessionId: Number(sessionMatch[3]) }
+  const sessionMatch = window.location.hash.match(/^#\/courses\/(\d+)\/(live|replay|vod)\/(\d+)$/)
+  if (sessionMatch) return { page: sessionMatch[2] as 'live' | 'replay' | 'vod', courseId: Number(sessionMatch[1]), sessionId: Number(sessionMatch[3]) }
   const questionMatch = window.location.hash.match(/^#\/courses\/(\d+)\/questions$/)
   if (questionMatch) return { page: 'questions', courseId: Number(questionMatch[1]) }
   const detailMatch = window.location.hash.match(/^#\/courses\/(\d+)$/)
@@ -42,10 +44,13 @@ function CourseRoutePage({ route, user, onBack }: { route: Extract<Route, { cour
   }
   if (route.page === 'live') return <Suspense fallback={<div className="page" role="status">라이브 화면을 불러오는 중입니다.</div>}><LiveSessionPage course={course} sessionId={route.sessionId} user={user}
     onBack={() => { window.location.hash = `#/courses/${course.courseId}` }} onReplay={() => { window.location.hash = `#/courses/${course.courseId}/replay/${route.sessionId}` }} /></Suspense>
+  if (route.page === 'vod') return <Suspense fallback={<div className="page" role="status">영상 수강을 불러오는 중입니다.</div>}><VodPage course={course} sessionId={route.sessionId} user={user}
+    onBack={() => { window.location.hash = `#/courses/${course.courseId}` }} onReplay={() => { window.location.hash = `#/courses/${course.courseId}/replay/${route.sessionId}` }} /></Suspense>
   if (route.page === 'replay') return <Suspense fallback={<div className="page" role="status">다시보기를 불러오는 중입니다.</div>}><ReplayPage sessionId={route.sessionId} user={user} onBack={() => { window.location.hash = `#/courses/${course.courseId}` }} /></Suspense>
   return <CourseDetailPage course={course} user={user} onBack={onBack}
     onManageQuestions={() => { window.location.hash = `#/courses/${course.courseId}/questions` }}
     onOpenLive={(sessionId) => { window.location.hash = `#/courses/${course.courseId}/live/${sessionId}` }}
+    onOpenVod={(sessionId) => { window.location.hash = `#/courses/${course.courseId}/vod/${sessionId}` }}
     onOpenReplay={(sessionId) => { window.location.hash = `#/courses/${course.courseId}/replay/${sessionId}` }} />
 }
 
@@ -80,6 +85,16 @@ export default function App() {
     } finally { setPending(false) }
   }
 
+  async function handleDemo(role: 'PROFESSOR' | 'STUDENT') {
+    setPending(true); setError(null)
+    try {
+      await loginAsDemo(role)
+      setUser(await getMe())
+    } catch (reason) {
+      setError((reason as ApiError).message || '시연용 로그인에 실패했습니다.')
+    } finally { setPending(false) }
+  }
+
   async function handleRole(role: Role) {
     setPending(true); setError(null)
     try {
@@ -104,6 +119,7 @@ export default function App() {
   if (!user) return <main className="page auth-page"><section className="panel auth-panel">
     <h1>로그인</h1><p>Google 계정으로 로그인해 수업에 참여하세요.</p>
     <GoogleLoginButton onCredential={handleGoogle} disabled={pending} />
+    <DemoLogin onLogin={handleDemo} disabled={pending} />
     {error && <p className="notice error" role="alert">{error}</p>}
   </section></main>
   if (user.role === 'NOT_REGISTERED') return <main className="page auth-page"><section className="panel auth-panel">

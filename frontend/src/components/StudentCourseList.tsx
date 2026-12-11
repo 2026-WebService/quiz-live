@@ -14,7 +14,7 @@ export default function StudentCourseList({ courses, activeCourseId, onOpenCours
           {remaining.map((course) => (
             <li key={course.courseId}><article>
               <div><h3>{course.title}</h3><p>{course.professorName} 교수</p></div>
-              <p className="course-schedule">{course.description ?? '일정 미정'}</p>
+              <p className="course-schedule">{course.description ?? '설명 없음'}</p>
               <button type="button" className="link" onClick={() => onOpenCourse(course)}>수업 상세</button>
             </article></li>
           ))}

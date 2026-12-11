@@ -26,6 +26,17 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
             """)
     List<Submission> findLatestPerStudent(@Param("liveQuizId") Long liveQuizId);
 
+    // 학생이 방의 퀴즈마다 마지막으로 낸 제출 ID (퀴즈 ID, 제출 ID)
+    @Query("""
+            select s.liveQuiz.id, max(s.id) from Submission s
+            where s.student.id = :studentId and s.liveQuiz.session.id = :sessionId
+            group by s.liveQuiz.id
+            """)
+    List<Object[]> findLatestIdsByStudentInSession(
+            @Param("studentId") Long studentId,
+            @Param("sessionId") Long sessionId
+    );
+
     // 서버 재시작 시 다시 채점할 코드 제출
     @Query("select s.id from Submission s where s.language is not null and s.status <> :done order by s.id")
     List<Long> findUnfinishedCodeIds(@Param("done") JudgeStatus done);

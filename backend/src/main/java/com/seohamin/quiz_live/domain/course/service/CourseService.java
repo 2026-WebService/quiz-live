@@ -8,6 +8,7 @@ import com.seohamin.quiz_live.domain.course.entity.Course;
 import com.seohamin.quiz_live.domain.course.entity.CourseMember;
 import com.seohamin.quiz_live.domain.course.repository.CourseMemberRepository;
 import com.seohamin.quiz_live.domain.course.repository.CourseRepository;
+import com.seohamin.quiz_live.domain.live.entity.SessionMode;
 import com.seohamin.quiz_live.domain.live.entity.SessionStatus;
 import com.seohamin.quiz_live.domain.live.repository.ActiveSessionRow;
 import com.seohamin.quiz_live.domain.live.repository.LiveSessionRepository;
@@ -121,7 +122,8 @@ public class CourseService {
         }
         final Map<Long, Long> activeSessionIds = liveSessionRepository.findActiveSessions(
                 courses.stream().map(Course::getId).toList(),
-                SessionStatus.ENDED
+                SessionStatus.ENDED,
+                SessionMode.LIVE
         ).stream().collect(Collectors.toMap(ActiveSessionRow::courseId, ActiveSessionRow::sessionId, Math::max));
 
         return courses.stream()

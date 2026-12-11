@@ -12,6 +12,17 @@ export async function loginWithGoogle(idToken: string): Promise<AuthTokens> {
   return result
 }
 
+export const getDemoLoginEnabled = () => request<{ enabled: boolean }>('/auth/demo', {}, false).then((result) => result.enabled)
+
+/** 시연용 로그인 (서버에서 DEMO_LOGIN_ENABLED가 켜져 있을 때만 동작) */
+export async function loginAsDemo(role: 'PROFESSOR' | 'STUDENT'): Promise<AuthTokens> {
+  const result = await request<AuthTokens>('/auth/demo', {
+    method: 'POST', body: JSON.stringify({ role }),
+  }, false)
+  setTokens(result)
+  return result
+}
+
 export async function selectRole(role: Role): Promise<AuthTokens> {
   const result = await request<AuthTokens>('/users/me/role', {
     method: 'POST', body: JSON.stringify({ role }),

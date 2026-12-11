@@ -46,6 +46,15 @@ public class LiveSession {
     @Column(length = 20, nullable = false)
     private SessionStatus status;
 
+    // 라이브 수업(LIVE)인지 기간 수강(VOD)인지, 기존 방은 모두 LIVE
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10, nullable = false, columnDefinition = "varchar(10) not null default 'LIVE'")
+    private SessionMode mode = SessionMode.LIVE;
+
+    // 기간 수강(VOD)의 수강 종료 시각, 이 시각에 서버가 방을 종료하고 퀴즈를 마감한다
+    @Column(name = "available_until")
+    private Instant availableUntil;
+
     // 영상 재생 중인지 (일시정지면 false)
     @Column(nullable = false)
     private Boolean playing;
@@ -83,6 +92,41 @@ public class LiveSession {
         this.status = SessionStatus.WAITING;
         this.playing = false;
         this.positionSec = 0.0;
+    }
+
+    /**
+     * 기간 수강(VOD) 방 생성
+     * @param availableFrom 수강 시작 시각, 아직 안 됐으면 대기 상태로 두고 그 시각에 서버가 연다 (예약 시작 시각으로 저장)
+     * @param availableUntil 수강 종료 시각
+     */
+    public static LiveSession vod(
+            final Course course,
+            final Video video,
+            final Instant availableFrom,
+            final Instant availableUntil,
+            final Instant now
+    ) {
+        final LiveSession session = new LiveSession(course, video, availableFrom);
+        session.mode = SessionMode.VOD;
+        session.availableUntil = availableUntil;
+        if (availableFrom == null || !availableFrom.isAfter(now)) {
+            session.openVod(now);
+        }
+        return session;
+    }
+
+    public boolean isVod() {
+        return mode == SessionMode.VOD;
+    }
+
+    /**
+     * 기간 수강 열기: WAITING → PLAYING
+     * 재생은 학생마다 따로 하므로 방의 재생 위치는 쓰지 않는다 (정지 상태 유지)
+     */
+    public void openVod(final Instant now) {
+        this.status = SessionStatus.PLAYING;
+        this.startedAt = now;
+        updatePlayback(false, 0.0, now);
     }
 
     /**
